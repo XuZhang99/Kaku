@@ -201,10 +201,10 @@ struct TerminalHome: View {
             } label: {
                 Image(systemName: "paintpalette").foregroundStyle(app.theme.accent).frame(width: 44, height: 46)
             }.accessibilityLabel("Themes")
-            Button { app.sheet = .network } label: {
+            Button { app.show(.network) } label: {
                 TailnetMark().foregroundStyle(app.status == "Running" ? app.theme.positive : app.theme.accent)
                     .frame(width: 44, height: 46).contentShape(Rectangle())
-            }.accessibilityLabel("Tailscale")
+            }.accessibilityLabel("Tailscale").accessibilityIdentifier("header.tailscale")
             Button { app.sheet = .ssh(nil) } label: {
                 Image(systemName: "plus").frame(width: 44, height: 46)
             }.accessibilityLabel("New SSH connection")
@@ -233,35 +233,60 @@ struct TerminalHome: View {
                 }
                 row("Workspaces", icon: "square.grid.2x2") { app.show(.spaces) }
                 row("Find", icon: "magnifyingglass") { app.beginSearch() }
-                row("Settings", icon: "gearshape") { app.show(.settings) }
-                Divider().padding(.vertical, 4)
-                Button { app.sheet = .network } label: {
-                    HStack {
-                        TailnetMark().foregroundStyle(app.theme.accent)
-                        Text("Tailscale").font(.headline)
-                        Spacer()
-                        Image(systemName: "chevron.right").font(.caption2)
-                    }.padding(.vertical, 6)
+                    .accessibilityIdentifier("sidebar.find")
+                Button { app.show(.network) } label: {
+                    rowLabel("Tailscale", icon: TailnetMark()) {
+                        Text(networkSummary).font(.caption).lineLimit(1)
+                            .foregroundStyle(app.status == "Running" ? app.theme.positive : Ink.secondary)
+                    }
                 }
-                Text(app.status).font(.subheadline).foregroundStyle(app.status == "Running" ? app.theme.positive : Ink.secondary)
-                ForEach(app.peers) { peer in
-                    row(peer.name, icon: "desktopcomputer") { app.sheet = .ssh(peer) }
+                .accessibilityLabel("Tailscale")
+                .accessibilityValue(networkSummary)
+                .accessibilityIdentifier("sidebar.tailscale")
+                row("Settings", icon: "gearshape") { app.show(.settings) }
+                    .accessibilityIdentifier("sidebar.settings")
+                if !app.peers.isEmpty {
+                    Divider().padding(.vertical, 4)
+                    Text("Tailnet devices").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                    ForEach(app.peers) { peer in
+                        row(peer.name, icon: "desktopcomputer") { app.show(.ssh(peer)) }
+                    }
                 }
             }.padding(18)
         }.background(app.theme.surface.ignoresSafeArea()).foregroundStyle(.primary)
     }
 
+    private var networkSummary: String {
+        switch app.status {
+        case "Running": return "On"
+        case "NeedsLogin": return "Sign in"
+        case "NeedsMachineAuth": return "Pending"
+        case "Reconnecting": return "Retrying"
+        case "Off", "Starting", "Stopping": return app.status
+        default: return app.running ? "Waiting" : "Error"
+        }
+    }
+
     private func row(_ title: String, icon: String, selected: Bool = false, subtitle: String? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack {
-                Image(systemName: icon).frame(width: 24).foregroundStyle(app.theme.accent)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.subheadline).lineLimit(1).truncationMode(.middle)
-                    if let subtitle { Text(subtitle).font(.caption2).foregroundStyle(subtitle == "Connected" ? app.theme.positive : Ink.secondary) }
-                }
-                Spacer()
-            }.padding(11).background(selected ? app.theme.selected : Ink.clear, in: RoundedRectangle(cornerRadius: 10))
+            rowLabel(title, icon: Image(systemName: icon), selected: selected, subtitle: subtitle)
         }
+    }
+
+    private func rowLabel(_ title: String, icon: some View, selected: Bool = false, subtitle: String? = nil,
+                          @ViewBuilder accessory: () -> some View = { EmptyView() }) -> some View {
+        HStack {
+            icon.frame(width: 24).foregroundStyle(app.theme.accent)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.subheadline).lineLimit(1).truncationMode(.middle)
+                if let subtitle { Text(subtitle).font(.caption2).foregroundStyle(subtitle == "Connected" ? app.theme.positive : Ink.secondary) }
+            }
+            Spacer(minLength: 0)
+            accessory()
+        }
+        .padding(11).frame(minHeight: 44)
+        .background(selected ? app.theme.selected : Ink.clear, in: RoundedRectangle(cornerRadius: 10))
+        .contentShape(Rectangle())
     }
 }
 

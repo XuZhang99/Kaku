@@ -20,6 +20,33 @@ import XCTest
         XCTAssertTrue(app.navigationBars[text].waitForExistence(timeout: 6), "Missing screen \(text)", file: file, line: line)
     }
 
+    func testTailscaleNavigation() {
+        let network = app.buttons["sidebar.tailscale"]
+        if app.buttons["Toggle sidebar"].exists {
+            XCTAssertTrue(network.waitForExistence(timeout: 4))
+            XCTAssertTrue(network.isHittable)
+            XCTAssertEqual(network.label, "Tailscale")
+            XCTAssertEqual(network.value as? String, "Off")
+            let find = app.buttons["sidebar.find"].frame
+            let settings = app.buttons["sidebar.settings"].frame
+            let row = network.frame
+            XCTAssertEqual(row.minX, find.minX, accuracy: 1)
+            XCTAssertEqual(row.width, settings.width, accuracy: 1)
+            XCTAssertEqual(row.midY - find.midY, settings.midY - row.midY, accuracy: 2)
+            XCTAssertGreaterThanOrEqual(row.height, 44)
+            XCTAssertGreaterThan(row.minY, find.maxY)
+            network.tap()
+            title("Tailscale")
+            XCTAssertTrue(app.buttons["Connect to Tailscale"].waitForExistence(timeout: 4))
+            tap("Done")
+            tap("Toggle sidebar")
+        }
+        XCTAssertFalse(network.exists)
+        tap("header.tailscale")
+        title("Tailscale")
+        XCTAssertTrue(app.buttons["Connect to Tailscale"].waitForExistence(timeout: 4))
+    }
+
     func testPaletteAndSettings() {
         tap("Command palette")
         title("Commands")
