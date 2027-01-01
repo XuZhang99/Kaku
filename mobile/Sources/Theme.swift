@@ -55,7 +55,7 @@ struct Theme: Decodable, Identifiable {
     func terminal() -> TerminalView {
         let size: CGFloat = UIDevice.current.userInterfaceIdiom == .phone ? 13 : 15
         let font = UIFont(name: "JetBrainsMono-Regular", size: size) ?? .monospacedSystemFont(ofSize: size, weight: .regular)
-        let view = TerminalView(frame: .zero, font: font)
+        let view = KakuTerminal(frame: .zero, font: font)
         view.inputAccessoryView = nil
         apply(to: view)
         return view

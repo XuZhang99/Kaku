@@ -803,8 +803,18 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         return result
     }
 
+    /// The host may handle a link before a tap raises the software keyboard.
+    /// Positions are viewport-relative. A mouse-reporting TUI keeps its taps.
+    public var handleContentTap: ((_ column: Int, _ row: Int) -> Bool)?
+
     @objc func singleTap (_ gestureRecognizer: UITapGestureRecognizer)
     {
+        if gestureRecognizer.state == .ended, gestureRecognizer.view != nil,
+           !selection.active, !(allowMouseReporting && terminal.mouseMode.sendButtonPress()),
+           let handleContentTap {
+            let cell = calculateTapHit(gesture: gestureRecognizer).grid
+            if handleContentTap(cell.col, cell.row - terminal.displayBuffer.yDisp) { return }
+        }
         if isFirstResponder {
             guard gestureRecognizer.view != nil else { return }
 

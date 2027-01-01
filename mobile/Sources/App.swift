@@ -33,7 +33,6 @@ struct TerminalHome: View {
     @EnvironmentObject var app: Workspace
     @Environment(\.scenePhase) private var scenePhase
     @State private var showSidebar = true
-    @State private var closing: RemoteTab?
     @State private var renaming: RemoteTab?
     @State private var newName = ""
 
@@ -45,6 +44,7 @@ struct TerminalHome: View {
                 VStack(spacing: 0) {
                     header(wide: wide)
                     Divider()
+                    if app.searching { FindBar() }
                     if let tab = app.active, tab.phase != .connected { connectionStatus(tab) }
                     TerminalSurface(terminal: app.terminal)
                         .id(ObjectIdentifier(app.terminal))
@@ -52,14 +52,19 @@ struct TerminalHome: View {
                         .padding(.horizontal, 10).padding(.top, 5)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     Divider()
+                    if app.selectionActive { SelectionBar() }
                     KeyRow().disabled(app.active != nil && app.active?.phase != .connected)
                 }
             }.background(app.theme.base.ignoresSafeArea())
         }
+        .background(HardwareShortcuts())
         .sheet(item: $app.sheet) { screen in
             switch screen {
             case .network: NetworkPanel()
             case .themes: ThemePanel()
+            case .palette: CommandPalette()
+            case .settings: SettingsPanel()
+            case .reference(let item): ReferencePanel(item: item)
             case .ssh(let peer, let destination): SSHForm(peer: peer, previous: destination)
             case .agents(let tab): AgentPanel(tab: tab)
             }
@@ -73,8 +78,8 @@ struct TerminalHome: View {
             Button("Save") { tab.name = String(newName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60)) }
             Button("Cancel", role: .cancel) {}
         } message: { _ in Text("Changes the label in Kaku only.") }
-        .confirmationDialog("Close this SSH session?", isPresented: Binding(get: { closing != nil }, set: { if !$0 { closing = nil } }),
-                            titleVisibility: .visible, presenting: closing) { tab in
+        .confirmationDialog("Close this SSH session?", isPresented: Binding(get: { app.closing != nil }, set: { if !$0 { app.closing = nil } }),
+                            titleVisibility: .visible, presenting: app.closing) { tab in
             Button("Close " + tab.title, role: .destructive) { app.close(tab) }
         } message: { tab in
             Text(tab.destination.tmux.isEmpty ? "The remote shell will disconnect." : "The remote tmux session can be reattached later.")
@@ -99,7 +104,7 @@ struct TerminalHome: View {
             } else if tab.phase == .closed || tab.phase == .waiting {
                 Text(tab.message).font(.subheadline)
                 HStack {
-                    if tab.phase == .waiting { Text("Retry \(tab.failures + 1) of 4").font(.caption).foregroundStyle(.secondary) }
+                    if tab.phase == .waiting { Text("Retry \(tab.failures + 1) of \(app.settings.retries)").font(.caption).foregroundStyle(.secondary) }
                     Spacer()
                     Button(tab.hasLogin ? "Reconnect" : "Edit connection") { app.reconnect(tab) }.buttonStyle(.bordered)
                 }
@@ -111,7 +116,7 @@ struct TerminalHome: View {
 
     @ViewBuilder private func actions(_ tab: RemoteTab) -> some View {
         Button("Rename", systemImage: "pencil") { newName = tab.title; renaming = tab }
-        Button("Close session", systemImage: "xmark", role: .destructive) { closing = tab }
+        Button("Close session", systemImage: "xmark", role: .destructive) { app.closing = tab }
     }
 
     private func header(wide: Bool) -> some View {
@@ -132,6 +137,10 @@ struct TerminalHome: View {
                     }
                 }
                 if let tab = app.active { Section { actions(tab) } }
+                Section {
+                    Button("Find", systemImage: "magnifyingglass") { app.beginSearch() }
+                    Button("Settings", systemImage: "gearshape") { app.show(.settings) }
+                }
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: app.active == nil ? "terminal" : "rectangle.on.rectangle")
@@ -147,19 +156,22 @@ struct TerminalHome: View {
                 }.padding(.leading, wide ? 6 : 16).frame(height: 50)
             }.accessibilityLabel("Switch sessions")
             Spacer(minLength: 6)
+            Button { app.show(.palette) } label: {
+                Image(systemName: "command").frame(width: 42, height: 46)
+            }.accessibilityLabel("Command palette")
             Button {
                 _ = app.terminal.resignFirstResponder()
                 app.sheet = .themes
             } label: {
                 Image(systemName: "paintpalette").foregroundStyle(app.theme.accent).frame(width: 44, height: 46)
-            }.accessibilityLabel("Themes").keyboardShortcut(",", modifiers: .command)
+            }.accessibilityLabel("Themes")
             Button { app.sheet = .network } label: {
                 TailnetMark().foregroundStyle(app.status == "Running" ? app.theme.positive : app.theme.accent)
                     .frame(width: 44, height: 46).contentShape(Rectangle())
             }.accessibilityLabel("Tailscale")
             Button { app.sheet = .ssh(nil) } label: {
                 Image(systemName: "plus").frame(width: 44, height: 46)
-            }.accessibilityLabel("New SSH connection").keyboardShortcut("t", modifiers: .command)
+            }.accessibilityLabel("New SSH connection")
         }
         .padding(.trailing, 4).foregroundStyle(.primary).background(app.theme.surface)
     }
@@ -175,7 +187,10 @@ struct TerminalHome: View {
                         selected: tab === app.active, subtitle: tab.phase.rawValue) { app.select(tab) }
                         .contextMenu { actions(tab) }
                 }
-                row("New SSH", icon: "plus") { app.sheet = .ssh(nil) }
+                row("New SSH", icon: "plus") { app.show(.ssh(nil)) }
+                Divider().padding(.vertical, 4)
+                row("Find", icon: "magnifyingglass") { app.beginSearch() }
+                row("Settings", icon: "gearshape") { app.show(.settings) }
                 Divider().padding(.vertical, 4)
                 Button { app.sheet = .network } label: {
                     HStack {
@@ -210,11 +225,8 @@ struct TerminalHome: View {
 struct KeyRow: View {
     @EnvironmentObject var app: Workspace
     private var keys: [String] {
-        app.active == nil ? ["Esc", "Tab", "Ctrl", "^C", "↑", "↓", "←", "→", "/", "-", "|", "~"] :
-                            ["Esc", "^C", "↑", "↓", "Tab", "⇧Tab", "Ctrl", "←", "→", "/", "-", "|", "~"]
+        app.settings.layout == .custom ? app.settings.custom : app.settings.layout.keys
     }
-    private let sequences = ["Esc":"\u{1b}", "Tab":"\t", "⇧Tab":"\u{1b}[Z", "^C":"\u{3}"]
-    private let arrows = ["↑":"A","↓":"B","←":"D","→":"C"]
 
     var body: some View {
         HStack(spacing: 5) {
@@ -231,15 +243,15 @@ struct KeyRow: View {
                 } label: {
                     Label("Agent", systemImage: "text.bubble").font(.subheadline.weight(.medium))
                         .padding(.horizontal, 9).frame(height: 34).background(app.theme.accent.opacity(0.13), in: RoundedRectangle(cornerRadius: 8))
-                }.keyboardShortcut("j", modifiers: .command)
+                }
             }
             ScrollView(.horizontal) {
                 HStack(spacing: 6) {
                     ForEach(keys, id: \.self) { key in
                         Button {
                             if key == "Ctrl" { app.control.toggle(); return }
-                            let arrow = arrows[key].map { (app.terminal.getTerminal().applicationCursor ? "\u{1b}O" : "\u{1b}[") + $0 }
-                            app.send(source: app.terminal, data: ArraySlice((arrow ?? sequences[key] ?? key).utf8))
+                            let bytes = TerminalPreferences.bytes(for: key, applicationCursor: app.terminal.getTerminal().applicationCursor)
+                            app.send(source: app.terminal, data: bytes[...])
                         } label: {
                             Text(key).font(.system(size: 14, weight: .medium, design: .monospaced))
                                 .frame(minWidth: 42, minHeight: 34)
@@ -247,6 +259,12 @@ struct KeyRow: View {
                                 .background(key == "Ctrl" && app.control ? app.theme.accent : app.theme.selected,
                                             in: RoundedRectangle(cornerRadius: 8))
                                 .frame(height: 44).contentShape(Rectangle())
+                        }
+                    }
+                    ForEach(app.settings.snippets) { snippet in
+                        Button { app.pasteSnippet(snippet.text) } label: {
+                            Text(snippet.label).font(.footnote.monospaced()).padding(.horizontal, 10)
+                                .frame(minHeight: 34).background(app.theme.selected, in: RoundedRectangle(cornerRadius: 8))
                         }
                     }
                 }

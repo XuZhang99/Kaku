@@ -1,0 +1,212 @@
+import SwiftUI
+import SwiftTerm
+
+final class KakuTerminal: TerminalView, UIGestureRecognizerDelegate {
+    weak var owner: Workspace?
+    private var pinchStart = 0
+    private var copyDelay: Task<Void, Never>?
+
+    func attach(_ workspace: Workspace) {
+        owner = workspace
+        terminalDelegate = workspace
+        workspace.settings.apply(self)
+        handleContentTap = { [weak self, weak workspace] col, row in
+            guard let self, let workspace else { return false }
+            return workspace.handleTap(source: self, column: col, row: row)
+        }
+        let zoom = UIPinchGestureRecognizer(target: self, action: #selector(magnify(_:)))
+        zoom.delegate = self
+        addGestureRecognizer(zoom)
+        for direction in [UISwipeGestureRecognizer.Direction.left, .right] {
+            let swipe = UISwipeGestureRecognizer(target: self, action: #selector(switchTab(_:)))
+            swipe.direction = direction
+            swipe.numberOfTouchesRequired = 2
+            swipe.delegate = self
+            addGestureRecognizer(swipe)
+        }
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                           shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        otherGestureRecognizer === panGestureRecognizer
+    }
+
+    @objc private func magnify(_ gesture: UIPinchGestureRecognizer) {
+        guard let owner, owner.settings.pinch else { return }
+        if gesture.state == .began { pinchStart = owner.settings.fontSize }
+        if gesture.state == .ended && pinchStart > 0 {
+            let size = min(32, max(9, Int((CGFloat(pinchStart) * gesture.scale).rounded())))
+            if size != owner.settings.fontSize { owner.settings.fontSize = size }
+            pinchStart = 0
+        }
+    }
+
+    @objc private func switchTab(_ gesture: UISwipeGestureRecognizer) {
+        guard let owner, owner.settings.swipe, gesture.state == .ended else { return }
+        owner.cycle(gesture.direction == .left ? 1 : -1)
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        if let owner {
+            owner.focus(self)
+            if owner.active != nil && owner.active?.phase != .connected { return false }
+        }
+        return super.becomeFirstResponder()
+    }
+
+    override func selectionChanged(source: Terminal) {
+        super.selectionChanged(source: source)
+        copyDelay?.cancel()
+        copyDelay = Task { @MainActor [weak self] in
+            await Task.yield()
+            guard let self, !Task.isCancelled, let owner, owner.terminal === self else { return }
+            owner.selectionActive = self.hasActiveSelection
+            guard owner.settings.copySelection, !owner.searching, self.hasActiveSelection else { return }
+            do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+            guard owner.terminal === self, !owner.searching, self.hasActiveSelection,
+                  let text = self.getSelection(), !text.isEmpty else { return }
+            UIPasteboard.general.string = text
+        }
+    }
+}
+
+extension Workspace {
+    func configure(_ view: TerminalView) {
+        (view as? KakuTerminal)?.attach(self)
+    }
+
+    func adjustFont(_ increment: Int) {
+        settings.fontSize = increment == 0 ? TerminalPreferences.standardSize : max(9, min(32, settings.fontSize + increment))
+    }
+
+    func focus(_ view: TerminalView) {
+        if view === terminal { return }
+        if view === console { select(nil) }
+        else if let tab = sessions.first(where: { $0.terminal === view }) { select(tab) }
+    }
+
+    func cycle(_ offset: Int) {
+        let count = sessions.count + 1
+        let index = (sessions.firstIndex(where: { $0 === active }) ?? -1) + 1
+        go(to: (index + offset + count) % count)
+    }
+
+    func go(to index: Int) {
+        if index == 0 { select(nil) }
+        else if sessions.indices.contains(index - 1) { select(sessions[index - 1]) }
+    }
+
+    func show(_ panel: Screen) {
+        _ = terminal.resignFirstResponder()
+        sheet = panel
+    }
+
+    func beginSearch() {
+        sheet = nil
+        _ = terminal.resignFirstResponder()
+        control = false
+        searching = true
+    }
+
+    func stopSearch() {
+        if searching { terminal.clearSearch() }
+        searching = false
+    }
+
+    func pasteSnippet(_ text: String) {
+        guard let bytes = AgentInput.encode(text, bracketed: false) else { return }
+        if let active { insert(text, into: active) }
+        else {
+            control = false
+            send(source: console, data: bytes[...])
+        }
+    }
+
+    func composeSelection() {
+        guard let tab = active, let text = terminal.getSelection(), !text.isEmpty else { return }
+        let separator = tab.draft.isEmpty ? "" : "\n"
+        tab.draft += separator + text
+        show(.agents(tab))
+    }
+}
+
+struct FindState {
+    var query = ""
+    var exactCase = false
+    var regex = false
+    var message = ""
+
+    mutating func search(in view: TerminalView, forward: Bool = true, restart: Bool = false) {
+        if restart { view.clearSearch() }
+        guard !query.isEmpty else { message = ""; return }
+        if query.utf8.count > 512 { message = "Too long"; return }
+        if regex, (try? NSRegularExpression(pattern: query)) == nil { message = "Invalid regex"; return }
+        let options = SearchOptions(caseSensitive: exactCase, regex: regex)
+        let found = forward ? view.findNext(query, options: options) : view.findPrevious(query, options: options)
+        guard found else { message = "No matches"; return }
+        let result = view.searchMatchSummary(query, options: options)
+        let amount = "\(result.total)" + (result.total == 1000 ? "+" : "")
+        message = result.index > 0 ? "\(result.index)/\(amount)" : amount
+    }
+}
+
+struct FindBar: View {
+    @EnvironmentObject var app: Workspace
+    @State private var find = FindState()
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Menu {
+                Toggle("Match case", isOn: $find.exactCase)
+                Toggle("Regular expression", isOn: $find.regex)
+            } label: {
+                Image(systemName: "magnifyingglass").frame(width: 36, height: 44)
+                    .foregroundStyle(find.exactCase || find.regex ? app.theme.positive : app.theme.accent)
+            }.accessibilityLabel("Search options")
+            TextField(find.regex ? "Regex" : "Find in terminal", text: $find.query)
+                .textInputAutocapitalization(.never).autocorrectionDisabled().focused($focused)
+                .submitLabel(.search).onSubmit { find.search(in: app.terminal) }
+                .onChange(of: find.query) { _, _ in find.message = "" }
+            Text(find.message).font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+            Button { find.search(in: app.terminal, forward: false) } label: {
+                Image(systemName: "chevron.up").frame(width: 36, height: 44)
+            }.accessibilityLabel("Previous match")
+            Button { find.search(in: app.terminal) } label: {
+                Image(systemName: "chevron.down").frame(width: 36, height: 44)
+            }.accessibilityLabel("Next match")
+            Button { app.stopSearch() } label: {
+                Image(systemName: "xmark").frame(width: 36, height: 44)
+            }.accessibilityLabel("Close search").keyboardShortcut(.cancelAction)
+        }
+        .padding(.horizontal, 6).background(app.theme.surface)
+        .onAppear {
+            if let selection = app.terminal.getSelection(), selection.count <= 128, !selection.contains("\n") {
+                find.query = selection
+            }
+            focused = true
+        }
+        .task(id: [find.query, String(find.regex), String(find.exactCase)]) {
+            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+            find.search(in: app.terminal, restart: true)
+        }
+    }
+}
+
+struct SelectionBar: View {
+    @EnvironmentObject var app: Workspace
+    var body: some View {
+        HStack(spacing: 12) {
+            Button("Copy", systemImage: "doc.on.doc") { app.terminal.copy(nil) }
+            if let text = app.terminal.getSelection(), !text.isEmpty {
+                ShareLink(item: text) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel("Share selection")
+                if app.active != nil {
+                    Button("Agent", systemImage: "text.bubble") { app.composeSelection() }
+                }
+            }
+            Spacer()
+            Button("Clear", systemImage: "xmark.circle") { app.terminal.clearSelection() }
+                .labelStyle(.iconOnly).accessibilityLabel("Clear selection")
+        }.font(.subheadline).frame(minHeight: 44).padding(.horizontal, 14).background(app.theme.surface)
+    }
+}

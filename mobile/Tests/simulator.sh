@@ -35,14 +35,14 @@ data="$(xcrun simctl get_app_container "$device" "$bundle" data)"
 cp "$out/fixture.key" "$data/Documents/disposable.key"
 xcrun simctl launch "$device" "$bundle"
 last=""
-for i in {1..110}; do
+for i in {1..160}; do
     result="$(cat "$data/Documents/result.txt" 2>/dev/null || true)"
     if [[ "$result" != "$last" ]]; then
         echo "$result"
         last="$result"
         if [[ -n "${KAKU_SCREENSHOTS:-}" ]]; then
             case "$result" in
-                Themes|ThemesLight|Light|Local|Tailscale|SSH|Sessions|LightSessions|Agent|Connected)
+                Themes|ThemesLight|Light|Local|Settings|Palette|Tailscale|SSH|Sessions|LightSessions|Agent|Connected)
                     xcrun simctl io "$device" screenshot "$KAKU_SCREENSHOTS-$result.png" ;;
             esac
         fi

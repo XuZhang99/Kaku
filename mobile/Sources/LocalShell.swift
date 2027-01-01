@@ -61,6 +61,17 @@ final class LocalShell {
         return normalized
     }
 
+    func preview(_ name: String) throws -> String {
+        try preview(resolve(name))
+    }
+
+    private func preview(_ url: URL) throws -> String {
+        let values = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+        guard values.isRegularFile == true, (values.fileSize ?? Int.max) < 65536,
+              let text = try? String(contentsOf: url, encoding: .utf8) else { throw Problem.text }
+        return text
+    }
+
     private func run(_ command: String) throws -> String {
         var args = command.split(whereSeparator: { $0.isWhitespace }).map(String.init)
         guard !args.isEmpty else { return "" }
@@ -103,10 +114,7 @@ final class LocalShell {
                 try Data(text.utf8).write(to: url, options: .withoutOverwriting)
             } else { return args.joined(separator: " ") }
         case "cat":
-            let url = try one()
-            let values = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
-            guard values.isRegularFile == true, (values.fileSize ?? Int.max) < 65536,
-                  let text = try? String(contentsOf: url, encoding: .utf8) else { throw Problem.text }
+            let text = try preview(one())
             return text.hasSuffix("\n") ? String(text.dropLast()) : text
         case "whoami": return "local"
         case "date": return Date().formatted(date: .long, time: .standard)

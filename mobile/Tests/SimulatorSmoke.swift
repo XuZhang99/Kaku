@@ -37,7 +37,8 @@ extension Workspace {
         if env["CHECK_APPEARANCE"] == "1" {
             await pause(750)
             guard theme.name == "Tokyo Night", appearance.favorites.contains("Kaku Light"),
-                  appearance.light == "Kaku Light", matchesTheme(console)
+                  appearance.light == "Kaku Light", matchesTheme(console),
+                  settings.layout == .custom, settings.custom.first == "^R", settings.snippets.first?.text == "echo test"
             else { mark("Restored appearance failed " + theme.name); return }
             mark("RESTORED")
             return
@@ -76,6 +77,35 @@ extension Workspace {
         await pause(500)
         guard screen(console).contains("Local commands"), screen(console).contains("本地测试") else { mark("Local failed");return }
         await shot("Local")
+        var find = FindState(query: "LOCAL COMMANDS", exactCase: true)
+        find.search(in: console)
+        guard find.message == "No matches" else { mark("Case matching failed"); return }
+        find.exactCase = false
+        find.regex = true
+        find.query = "local\\s+commands"
+        find.search(in: console, restart: true)
+        guard find.message == "1/1", console.getSelection() == "Local commands" else { mark("Search failed " + find.message);return }
+        find.query = "["
+        find.search(in: console, restart: true)
+        guard find.message == "Invalid regex",
+              TerminalPreferences.bytes(for: "^B", applicationCursor: false) == [2],
+              TerminalPreferences.bytes(for: "↑", applicationCursor: true) == [27,79,65],
+              TerminalPreferences.bytes(for: "⇧Tab", applicationCursor: false) == [27,91,90],
+              let path = TerminalReference.file(in: "错误 src/组件.swift:42:3", at: 8),
+              path.value == "src/组件.swift", path.line == 42, path.column == 3,
+              TerminalReference.file(in: "File \"Sources/My App.swift\", line 17", at: 10)?.line == 17,
+              TerminalReference.web("https://example.org/test")?.url?.host == "example.org",
+              TerminalReference.web("file:///path/to/key") == nil, TerminalReference.web("https://user@host") == nil
+        else { mark("References or key sequences failed"); return }
+        settings.layout = .custom
+        settings.custom = ["^R"] + TerminalPreferences.KeyLayout.shell.keys
+        settings.snippets = [.init(label: "Test", text: "echo test")]
+        TerminalCommand.settings.perform(in: self)
+        await shot("Settings")
+        TerminalCommand.palette.perform(in: self)
+        await shot("Palette")
+        sheet = nil
+        await pause(600)
         sheet = .network
         startNode()
         guard await waitFor({ self.peers.contains { $0.ip == address } }),
@@ -97,8 +127,17 @@ extension Workspace {
               !insert("\u{1b}[201~\n", into: first),
               insert(AgentInput.codex.commands[1], into: first),
               insert(AgentInput.claude.commands[2], into: first),
-              await waitFor({ screen(first.terminal).contains("CLI shortcuts received") && first.terminal.getTerminal().bracketedPasteMode }),
-              insert(first.draft, into: first), insert("/diff", into: first),
+              await waitFor({ screen(first.terminal).contains("CLI shortcuts received") && first.terminal.getTerminal().bracketedPasteMode }) else { mark("CLI input failed");return }
+        adjustFont(1)
+        settings.spacing = 115
+        settings.face = .system
+        guard first.terminal.getTerminal().bracketedPasteMode, first.terminal.font.pointSize == CGFloat(settings.fontSize),
+              first.terminal.lineSpacing == 1.15 else { mark("Font update failed");return }
+        adjustFont(0)
+        settings.spacing = 100
+        settings.face = .jetBrains
+        guard first.terminal.getTerminal().bracketedPasteMode else { mark("Font reset failed");return }
+        guard insert(first.draft, into: first), insert("/diff", into: first),
               await waitFor({ screen(first.terminal).contains("Draft received") }) else { mark("Agent input failed");return }
         mark("Agent input OK")
         let file = URL.documentsDirectory.appendingPathComponent("disposable.key")

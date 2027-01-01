@@ -305,7 +305,13 @@ extension TerminalView {
             // so zooming the font in and back out would drift the column count.
             let newCols = Int(getEffectiveWidth(size: frame.size) / cellDimension.width)
             let newRows = Int(frame.height / cellDimension.height)
+            #if os(iOS)
+            // A font change is a layout change, not a terminal soft reset.
+            // Preserve bracketed paste and application cursor modes in TUIs.
+            if newCols > 0, newRows > 0 { processSizeChange(newSize: frame.size) }
+            #else
             resize(cols: newCols, rows: newRows)
+            #endif
         }
         updateCaretView()
         

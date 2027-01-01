@@ -29,17 +29,31 @@ struct TerminalSurface: UIViewRepresentable {
 
 final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
     enum Screen: Identifiable {
-        case network, themes, ssh(Peer?, Destination? = nil), agents(RemoteTab)
+        case network, themes, settings, palette, reference(TerminalReference), ssh(Peer?, Destination? = nil), agents(RemoteTab)
         var id: String {
             switch self {
             case .network: return "network"
             case .themes: return "themes"
+            case .settings: return "settings"
+            case .palette: return "palette"
+            case .reference(let ref): return ref.id.uuidString
             case .agents(let tab): return tab.id
             case .ssh(let peer, let saved): return "ssh-" + (saved?.id ?? peer?.ip ?? "direct")
             }
         }
     }
     @Published var sheet: Screen?
+    @Published var closing: RemoteTab?
+    @Published var selectionActive = false
+    @Published var searching = false
+    @Published var settings = TerminalPreferences.load() {
+        didSet {
+            guard settings != oldValue else { return }
+            settings.persist()
+            settings.apply(console, previous: oldValue)
+            for tab in sessions { settings.apply(tab.terminal, previous: oldValue) }
+        }
+    }
     @Published var status = "Off"
     @Published var login: URL?
     @Published var peers: [Peer] = []
@@ -65,7 +79,7 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
         theme = current
         console = current.terminal()
         super.init()
-        console.terminalDelegate = self
+        configure(console)
         console.feed(text: local.welcome)
         // Keep the blocking read off the main thread and apply events in order.
         DispatchQueue(label: "dev.kaku.net.events").async { [weak self] in
@@ -135,7 +149,9 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
         guard tab !== active else { return }
         _ = terminal.resignFirstResponder()
         control = false
+        stopSearch()
         active = tab
+        selectionActive = terminal.hasActiveSelection
     }
 
     func close(_ tab: RemoteTab) {
@@ -162,7 +178,7 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
     func connect(_ destination: Destination, password: String = "", key: Data? = nil,
                  passphrase: String = "", attach: Bool = false, remember: Bool = false) {
         let tab = RemoteTab(destination, remember: remember, theme: theme)
-        tab.terminal.terminalDelegate = self
+        configure(tab.terminal)
         sessions.append(tab)
         sheet = nil
         select(tab)
@@ -272,7 +288,7 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
             tab.phase = .closed
             if tab === active { control = false }
             _ = tab.terminal.resignFirstResponder()
-            if event.retry == true, !tab.destination.tmux.isEmpty, tab.hasLogin, tab.failures < 4 {
+            if event.retry == true, !tab.destination.tmux.isEmpty, tab.hasLogin, tab.failures < settings.retries {
                 schedule(tab)
             }
         default: break
@@ -313,6 +329,6 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
     func setTerminalTitle(source: TerminalView, title: String) {}
     func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
     func scrolled(source: TerminalView, position: Double) {}
-    func requestOpenLink(source: TerminalView, link: String, params: [String: String]) {}
+    func localPreview(_ name: String) throws -> String { try local.preview(name) }
     func rangeChanged(source: TerminalView, startY: Int, endY: Int) {}
 }

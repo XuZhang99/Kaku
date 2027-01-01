@@ -1,4 +1,4 @@
-# Kaku Mobile 0.3
+# Kaku Mobile 0.4
 
 Native SwiftUI and UIKit terminal for iPhone and iPad, targeting iOS and iPadOS 17 or later on arm64. The app embeds SwiftTerm and a Go SSH client with an in-process Tailscale node. It runs independently of the macOS Kaku GUI.
 
@@ -10,13 +10,21 @@ The initial Local console implements a small set of commands in the app's Docume
 
 ## Themes
 
-Tap the **palette** in the terminal header or press **⌘,**. Tap a theme to apply it immediately. The preview is an example, and no command is sent to your shell. The default is Kaku Dark. Browse the 1,005 bundled themes offline, search by name, filter by brightness or tap a star to keep a favorite.
+Tap the **palette** in the terminal header or use **Settings → Themes**. Tap a theme to apply it immediately. The preview is an example, and no command is sent to your shell. The default is Kaku Dark. Browse the 1,005 bundled themes offline, search by name, filter by brightness or tap a star to keep a favorite.
 
 - Selecting a theme sets a fixed appearance and remembers it as the latest light or dark choice. For a custom day and night pair, choose one light theme, choose one dark theme, then enable **Follow system**. The two names under the switch show which pair is active. Disabling it keeps the current theme.
 - The same theme is applied to local and remote terminals, including inactive tabs and new sessions. The app updates the foreground, background, cursor, selection, 16 ANSI colors and interface controls without clearing terminal buffers or reconnecting. Applications that send their own RGB colors can still override the terminal defaults.
 - Preferences and favorites are saved on this device. No theme data is fetched at runtime. The palette catalog comes from Kaku’s desktop schemes and retains available author and origin metadata. Mobile adapts interface contrast and selected ANSI entries for SwiftTerm. Desktop Lua overrides and indexed color remaps are outside this catalog.
 
 In the repository, run `python3 Tools/generate_themes.py` from the mobile directory after updating `config/src/scheme_data.rs` and use `--check` to validate the snapshot. This step requires Python 3.11 or later and the desktop sources. The standalone Xcode archive already contains the generated resource.
+
+## Terminal controls
+
+Use **⌘** in the header or **⇧⌘P** for a searchable list of actions and sessions. **⌘,** opens Settings. Change the font, size, line spacing, cursor, scrollback, link handling, mouse reporting, copy on selection and retry budget. Pinch to change font size or use **⌘+**, **⌘−** and **⌘0**. Swipe with two fingers to change sessions. **⇧⌘[** and **⇧⌘]** cycle through the same list. **⌘1** opens Local, **⌘2–8** select SSH sessions, **⌘9** goes to the last session and **⌘W** asks before closing.
+
+- **⌘F** finds text across the terminal buffer. Use the magnifying glass for case-sensitive and regex modes. Move between matches using the up and down arrows. **⌘K** clears scrollback.
+- Tap a web address to inspect it before opening. File references include line and column information when present. Apps using mouse reporting can capture taps. Long-press to select, copy or share terminal output, or add it to a remote session's Agent draft.
+- In **Settings → Shortcut bar**, choose Shell, Vim, tmux or Agents. Customize a preset to reorder keys, add control sequences or create single-line text shortcuts. Snippets are stored locally in preferences. Avoid secrets.
 
 ## Connect and authenticate
 
