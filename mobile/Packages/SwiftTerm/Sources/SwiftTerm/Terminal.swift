@@ -7570,6 +7570,12 @@ open class Terminal {
         charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~:/?#[]@!$&*+,;=%()"
     )
 
+    // A separately printed filename (possibly with a source location) or
+    // URL is a new target, even when the previous URL nearly filled its row.
+    private static let independentLinkStart = try? NSRegularExpression(
+        pattern: #"^(?:[a-zA-Z][a-zA-Z0-9+.-]*://|[\w./~@%+-]+\.[a-zA-Z][a-zA-Z0-9]{0,10}(?=$|[\s(:#,)]))"#
+    )
+
     private func buildGhosttyImplicitLineMap(at position: Position, in buffer: Buffer) -> GhosttyImplicitLineMap?
     {
         guard position.row >= 0 && position.row < buffer.lines.count else {
@@ -7804,6 +7810,13 @@ open class Terminal {
         let lowerEnd = min(lowerLimit, lowerFirstCol + 96)
         let lowerText = implicitLineSegmentText(line: lowerLine, startCol: lowerFirstCol, endCol: lowerEnd)
         guard !lowerText.isEmpty else {
+            return false
+        }
+
+        // Only constrain guessed continuations. A real terminal soft wrap
+        // may split a URL immediately before its last path component.
+        if !lowerLine.isWrapped,
+           Self.independentLinkStart?.firstMatch(in: lowerText, range: NSRange(location: 0, length: lowerText.utf16.count)) != nil {
             return false
         }
 

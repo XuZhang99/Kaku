@@ -329,7 +329,28 @@ extension Workspace {
             surface.feed(text: "\r\n\(source):8:12")
             let control = grid.getCursorLocation()
             guard surface.handleContentTap?(control.x - 1, control.y) == false, sheet == nil
-            else { mark("TUI file click intercepted"); return }
+            else { mark("TUI file click failed: ordinary path intercepted"); return }
+            // A URL near the right edge and a file on the next line have
+            // separate destinations. The same text with a soft wrap is one URL.
+            let base = "https://example.org/"
+            let nearEdge = base + String(repeating: "a", count: max(0, grid.cols - base.count - 3))
+            surface.feed(text: "\r\n\(nearEdge)\r\nReport.html")
+            let next = grid.getCursorLocation()
+            guard surface.handleContentTap?(2, next.y - 1) == true, case let .reference(previous) = sheet,
+                  previous.url?.absoluteString == nearEdge
+            else { mark("Hard newline URL boundary failed"); return }
+            sheet = nil
+            guard surface.handleContentTap?(2, next.y) == true, case let .preview(_, separate) = sheet,
+                  separate.value == "Report.html"
+            else { mark("File after URL failed"); return }
+            sheet = nil
+            let single = nearEdge + "xx/Report.html"
+            surface.feed(text: "\r\n\(single)")
+            let end = grid.getCursorLocation()
+            guard surface.handleContentTap?(end.x - 1, end.y) == true, case let .reference(continued) = sheet,
+                  continued.url?.absoluteString == single
+            else { mark("Soft wrap URL boundary failed"); return }
+            sheet = nil
             surface.feed(text: "\r\n[Report](</work/报告 v2.HTML>)")
             guard surface.handleContentTap?(3, grid.getCursorLocation().y) == true,
                   case let .preview(_, inline) = sheet, inline.sftpPath == report.path
