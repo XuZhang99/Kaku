@@ -26,8 +26,40 @@ struct UITestHome: View {
             TouchProbe()
         } else if ProcessInfo.processInfo.arguments.contains("--link-probe") {
             LinkProbe()
+        } else if ProcessInfo.processInfo.arguments.contains("--session-menu") {
+            SessionMenuProbe()
         } else {
             TerminalHome()
+        }
+    }
+}
+
+// Keep terminal output, agent progress and Tailscale updates flowing while
+// the session menu is open. No external server is involved.
+private struct SessionMenuProbe: View {
+    @EnvironmentObject private var app: Workspace
+
+    var body: some View {
+        TerminalHome().task {
+            let count = ProcessInfo.processInfo.arguments.contains("--many-sessions") ? 14 : 1
+            for index in 1...count {
+                let tab = app.addTab(Destination(host: "build-\(index).example", port: 22,
+                                                user: "dev", peer: nil, tmux: ""))
+                tab.phase = .connected
+                tab.hasLogin = true
+            }
+            app.select(app.sessions.first)
+            var tick = 0
+            while !Task.isCancelled {
+                let peer = Peer(name: "build-mac", ip: "100.64.0.12", online: tick.isMultiple(of: 2))
+                app.updateNetwork(status: "Running", peers: [peer], login: nil)
+                if let tab = app.active {
+                    tab.terminal.feed(text: "Building \(tick)\r\n")
+                    tab.activity.report = ProgramStatus(state: tick.isMultiple(of: 2) ? .working : .idle, progress: tick % 100)
+                }
+                tick += 1
+                do { try await Task.sleep(for: .milliseconds(700)) } catch { return }
+            }
         }
     }
 }

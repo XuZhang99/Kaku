@@ -119,7 +119,7 @@ struct TerminalHome: View {
             Button("Save") { tab.name = String(newName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60)) }
             Button("Cancel", role: .cancel) {}
         } message: { _ in Text("Changes the label in Kaku only.") }
-        .confirmationDialog("Close this SSH session?", isPresented: Binding(get: { app.closing != nil }, set: { if !$0 { app.closing = nil } }),
+        .confirmationDialog("Close this SSH session?", isPresented: confirmingClose,
                             titleVisibility: .visible, presenting: app.closing) { tab in
             Button("Close " + tab.title, role: .destructive) { app.close(tab) }
         } message: { tab in
@@ -128,6 +128,17 @@ struct TerminalHome: View {
         .background(SceneAppearance(report: app.systemChanged))
         .onChange(of: scenePhase) { _, phase in app.foregroundChanged(phase == .active) }
         .overlay { if scenePhase != .active { app.theme.base.ignoresSafeArea().overlay(Image(systemName: "terminal").font(.largeTitle)) } }
+    }
+
+    private var confirmingClose: Binding<Bool> {
+        Binding(get: { app.closing != nil }, set: { presented in
+            guard !presented, let tab = app.closing else { return }
+            // SwiftUI can write this binding during a view update. Defer the
+            // publication and never clear a newer request for another tab.
+            DispatchQueue.main.async {
+                if app.closing === tab { app.closing = nil }
+            }
+        })
     }
 
     private func connectionStatus(_ tab: RemoteTab) -> some View {
@@ -155,18 +166,9 @@ struct TerminalHome: View {
         }.frame(maxWidth: .infinity, alignment: .leading).padding().background(app.theme.surface)
     }
 
-    @ViewBuilder private func actions(_ tab: RemoteTab) -> some View {
-        if tab.phase == .connected {
-            Button("Git diff", systemImage: "arrow.left.arrow.right") { app.select(tab); app.show(.diff(tab)) }
-            Button("Remote files", systemImage: "folder") { app.select(tab); app.show(.files(tab)) }
-            Button("Upload", systemImage: "arrow.up.doc") { app.select(tab); app.show(.upload(UploadContext(tab: tab))) }
-        }
-        Button("Project shortcuts", systemImage: "folder.badge.gearshape") { app.show(.project(tab)) }
-        if tab.hasLogin && tab.phase == .closed {
-            Button("Sign in again", systemImage: "key") { app.show(.authenticate(tab)) }
-        }
-        Button("Rename", systemImage: "pencil") { newName = tab.title; renaming = tab }
-        Button("Close session", systemImage: "xmark", role: .destructive) { app.closing = tab }
+    private func rename(_ tab: RemoteTab) {
+        newName = tab.title
+        renaming = tab
     }
 
     private func header(wide: Bool) -> some View {
@@ -176,55 +178,20 @@ struct TerminalHome: View {
                     Image(systemName: "sidebar.left").frame(width: 46, height: 46)
                 }.accessibilityLabel("Toggle sidebar")
             }
-            Menu {
-                Section("Sessions") {
-                    Button("Local", systemImage: app.active == nil ? "checkmark" : "terminal") { app.select(nil) }
-                    ForEach(Array(app.sessions.enumerated()), id: \.element.id) { index, tab in
-                        Button { app.select(tab) } label: {
-                            Label("\(index + 1)  \(tab.title)", systemImage: tab === app.active ? "checkmark" : "desktopcomputer")
-                            Text(tab.destination.label + " · " + tab.phase.rawValue)
-                        }
+            HStack(spacing: 8) {
+                Image(systemName: app.active == nil ? "terminal" : "rectangle.on.rectangle")
+                    .foregroundStyle(app.theme.accent)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(app.active?.title ?? "Local").font(.system(.subheadline, design: .monospaced).weight(.semibold))
+                    if let tab = app.active {
+                        Text(tab.activity.report?.label ?? ((tab.title == tab.destination.label ? "SSH · " + String(tab.destination.port) : tab.destination.label) + (tab.destination.tmux.isEmpty ? "" : " · tmux")))
+                            .font(.caption2).foregroundStyle(.secondary)
                     }
-                }
-                if !app.saved.isEmpty {
-                    Button("Saved servers", systemImage: "server.rack") { app.show(.servers) }
-                }
-                Section("Layout") {
-                    Button("Workspaces", systemImage: "square.grid.2x2") { app.show(.spaces) }
-                    ForEach(SplitAxis.allCases, id: \.self) { axis in
-                        Button(axis.rawValue, systemImage: axis.symbol) { app.show(.split(axis)) }
-                            .disabled(app.panes.ids.count >= PaneTree.maximumPanes)
-                    }
-                    if app.hasPanes {
-                        Button(app.maximized ? "Restore panes" : "Maximize pane", systemImage: "arrow.up.left.and.arrow.down.right") {
-                            app.maximized.toggle()
-                        }
-                        Button("Single pane", systemImage: "rectangle") {
-                            app.panes = .leaf(app.focusedID)
-                            app.maximized = false
-                        }
-                    }
-                }
-                if let tab = app.active { Section { actions(tab) } }
-                Section {
-                    Button("Agent activity", systemImage: "waveform") { app.show(.activity) }
-                    Button("Find", systemImage: "magnifyingglass") { app.beginSearch() }
-                    Button("Settings", systemImage: "gearshape") { app.show(.settings) }
-                }
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: app.active == nil ? "terminal" : "rectangle.on.rectangle")
-                        .foregroundStyle(app.theme.accent)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(app.active?.title ?? "Local").font(.system(.subheadline, design: .monospaced).weight(.semibold))
-                        if let tab = app.active {
-                            Text(tab.activity.report?.label ?? ((tab.title == tab.destination.label ? "SSH · " + String(tab.destination.port) : tab.destination.label) + (tab.destination.tmux.isEmpty ? "" : " · tmux")))
-                                .font(.caption2).foregroundStyle(.secondary)
-                        }
-                    }.lineLimit(1).truncationMode(.middle)
-                    Image(systemName: "chevron.down").font(.caption2.bold()).foregroundStyle(.secondary)
-                }.padding(.leading, wide ? 6 : 16).frame(height: 50)
-            }.accessibilityLabel("Switch sessions")
+                }.lineLimit(1).truncationMode(.middle)
+                Image(systemName: "chevron.down").font(.caption2.bold()).foregroundStyle(.secondary)
+            }.padding(.leading, wide ? 6 : 16).frame(height: 50)
+                .accessibilityHidden(true)
+                .overlay { SessionMenuButton(app: app, rename: rename) }
             Spacer(minLength: 6)
             ActivityButton()
             Button { app.show(.palette) } label: {
@@ -258,7 +225,12 @@ struct TerminalHome: View {
                 ForEach(app.sessions) { tab in
                     row(tab.title, icon: tab.destination.tmux.isEmpty ? "desktopcomputer" : "rectangle.on.rectangle",
                         selected: tab === app.active, subtitle: tab.activity.report?.label ?? tab.phase.rawValue) { app.select(tab) }
-                        .contextMenu { actions(tab) }
+                        .contextMenu {
+                            ForEach(SessionAction.items(for: tab, in: app, rename: rename)) { item in
+                                Button(item.title, systemImage: item.symbol, role: item.destructive ? .destructive : nil,
+                                       action: item.perform)
+                            }
+                        }
                 }
                 row("New SSH", icon: "plus") { app.show(.ssh(nil)) }
                 if !app.saved.isEmpty {

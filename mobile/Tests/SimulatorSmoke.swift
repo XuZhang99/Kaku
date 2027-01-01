@@ -263,6 +263,12 @@ extension Workspace {
         startNode()
         guard await waitFor({ self.peers.contains { $0.ip == address } }),
               let peer = peers.first(where: { $0.ip == address }) else { mark("Peer missing " + status);return }
+        // Repeating a healthy Tailscale snapshot must not rebuild open menus.
+        var refreshes = 0
+        let observation = objectWillChange.sink { refreshes += 1 }
+        updateNetwork(status: status, peers: peers, login: login?.absoluteString)
+        observation.cancel()
+        guard refreshes == 0 else { mark("Repeated Tailscale snapshot refreshed the workspace"); return }
         await shot("Tailscale")
         sheet = .ssh(peer)
         await shot("SSH")

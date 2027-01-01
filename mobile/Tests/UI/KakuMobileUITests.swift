@@ -89,6 +89,96 @@ import XCTest
     }
 
     #if targetEnvironment(simulator)
+    private func openSessionMenu(many: Bool = false) -> XCUIElement {
+        app.terminate()
+        app.launchArguments = many ? ["--session-menu", "--many-sessions"] : ["--session-menu"]
+        app.launch()
+        tap("Switch sessions")
+        let menu = app.collectionViews.firstMatch
+        XCTAssertTrue(menu.buttons["Local"].waitForExistence(timeout: 4))
+        return menu
+    }
+
+    private func scrollToMenuBottom(_ menu: XCUIElement) {
+        // The system menu's collection view extends below its clipping rect.
+        // Start within the visible portion on both iPhone and iPad.
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let x = menu.frame.midX
+        let start = origin.withOffset(CGVector(dx: x, dy: app.frame.height * 0.54))
+        let end = origin.withOffset(CGVector(dx: x, dy: app.frame.height * 0.19))
+        let settings = menu.buttons["Settings"].firstMatch
+        for _ in 0..<6 {
+            if settings.exists && settings.isHittable { break }
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0)
+        }
+        XCTAssertTrue(settings.isHittable)
+        let y = settings.frame.midY
+        // Wait through multiple updates, including a full Tailscale polling interval.
+        Thread.sleep(forTimeInterval: 2.2)
+        XCTAssertTrue(settings.isHittable)
+        XCTAssertEqual(settings.frame.midY, y, accuracy: 1)
+    }
+
+    private func checkSession(_ title: String, file: StaticString = #filePath, line: UInt = #line) {
+        // The title can change after the system dialog finishes dismissing.
+        let header = app.buttons.matching(NSPredicate(format: "label == 'Switch sessions' AND value == %@", title))
+        XCTAssertTrue(header.firstMatch.waitForExistence(timeout: 4), "Expected session \(title)", file: file, line: line)
+    }
+
+    func testSessionMenuScroll() {
+        let menu = openSessionMenu()
+        scrollToMenuBottom(menu)
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "Menu-scrolled"
+        shot.lifetime = .keepAlways
+        add(shot)
+        menu.buttons["Close session"].tap()
+        let close = app.buttons["Close dev@build-1.example"]
+        XCTAssertTrue(close.waitForExistence(timeout: 4))
+        if app.buttons["Cancel"].exists {
+            tap("Cancel")
+        } else {
+            // A confirmation popover uses an outside tap for cancellation.
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.22)).tap()
+        }
+        XCTAssertTrue(close.waitForNonExistence(timeout: 4))
+        checkSession("dev@build-1.example")
+        tap("Switch sessions")
+        scrollToMenuBottom(menu)
+        menu.buttons["Settings"].tap()
+        title("Settings")
+    }
+
+    func testSessionMenuActions() {
+        let menu = openSessionMenu(many: true)
+        let second = menu.buttons.matching(NSPredicate(format: "label CONTAINS 'build-2.example'")).firstMatch
+        second.tap()
+        let button = app.buttons["Switch sessions"]
+        checkSession("dev@build-2.example")
+        button.tap()
+        scrollToMenuBottom(menu)
+        menu.buttons["Rename"].tap()
+        let alert = app.alerts["Rename session"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 3))
+        alert.textFields.firstMatch.tap()
+        alert.textFields.firstMatch.typeText("Edited")
+        alert.buttons["Save"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 4))
+        let title = button.value as? String ?? ""
+        XCTAssertTrue(title.hasSuffix("Edited"))
+        button.tap()
+        XCTAssertTrue(menu.buttons.matching(NSPredicate(format: "label CONTAINS 'Edited'")).firstMatch.waitForExistence(timeout: 3))
+        scrollToMenuBottom(menu)
+        menu.buttons["Close session"].tap()
+        tap("Close " + title)
+        checkSession("dev@build-3.example")
+        button.tap()
+        XCTAssertTrue(menu.buttons["Local"].waitForExistence(timeout: 3))
+        XCTAssertFalse(menu.buttons.matching(NSPredicate(format: "label CONTAINS 'build-2.example'")).firstMatch.exists)
+        menu.buttons["Local"].tap()
+        checkSession("Local")
+    }
+
     func testSavedServers() {
         app.terminate()
         app.launchArguments = ["--server-list"]

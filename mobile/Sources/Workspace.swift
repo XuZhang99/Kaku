@@ -388,16 +388,25 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
         }
     }
 
+    // The Tailscale monitor sends a snapshot every two seconds. Publishing
+    // unchanged values also refreshes unrelated controls, including open menus.
+    func updateNetwork(status value: String?, peers devices: [Peer]?, login link: String?) {
+        if status == "Stopping", value != "Off" { return }
+        let nextStatus = value ?? "Off"
+        let nextPeers = devices ?? []
+        var nextLogin: URL?
+        if let link, let url = URL(string: link), url.scheme == "https",
+           url.host == "login.tailscale.com", url.user == nil, url.password == nil, url.port == nil {
+            nextLogin = url
+        }
+        if status != nextStatus { status = nextStatus }
+        if peers != nextPeers { peers = nextPeers }
+        if login != nextLogin { login = nextLogin }
+    }
+
     private func receive(_ event: Event) {
         if event.type == "network" {
-            if status == "Stopping", event.value != "Off" { return }
-            status = event.value ?? "Off"
-            peers = event.peers ?? []
-            login = nil
-            if let raw = event.login, let url = URL(string: raw), url.scheme == "https",
-               url.host == "login.tailscale.com", url.user == nil, url.password == nil, url.port == nil {
-                login = url
-            }
+            updateNetwork(status: event.value, peers: event.peers, login: event.login)
             return
         }
         guard let tab = sessions.first(where: { $0.attempt == event.id }) else { return }
