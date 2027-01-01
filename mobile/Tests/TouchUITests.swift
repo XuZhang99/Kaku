@@ -11,11 +11,21 @@ import XCTest
         XCTAssertTrue(app.buttons["Markdown"].waitForExistence(timeout: 10))
     }
 
+    private func checkDocumentSize(_ page: XCUIElement, filename: String) {
+        // Compare to the app's window so this also covers a resized iPad.
+        let window = app.windows.firstMatch.frame
+        let bar = app.navigationBars[filename].frame
+        let document = page.frame
+        XCTAssertGreaterThanOrEqual(document.width, window.width * 0.90)
+        XCTAssertGreaterThanOrEqual(document.maxY - bar.minY, window.height * 0.80)
+    }
+
     func testMarkdownPreviewSourceAndDraft() {
         app.buttons["Markdown"].tap()
         XCTAssertTrue(app.navigationBars["Release.md"].waitForExistence(timeout: 5))
         let page = app.webViews.firstMatch
         XCTAssertTrue(page.staticTexts["Session handoff"].waitForExistence(timeout: 8))
+        checkDocumentSize(page, filename: "Release.md")
         XCTAssertTrue(page.staticTexts["Device"].exists)
         XCTAssertFalse(app.textFields["Line"].exists)
         XCTAssertFalse(app.keyboards.firstMatch.exists)
@@ -72,6 +82,7 @@ import XCTest
             XCTAssertTrue(app.navigationBars[filename].waitForExistence(timeout: 5))
             let page = app.webViews.firstMatch
             XCTAssertTrue(page.staticTexts["Build performance"].waitForExistence(timeout: 8))
+            checkDocumentSize(page, filename: filename)
             XCTAssertTrue(page.staticTexts["98.4%"].exists)
             XCTAssertFalse(page.staticTexts["Script executed"].exists)
             XCTAssertFalse(app.keyboards.firstMatch.exists)
@@ -94,9 +105,42 @@ import XCTest
                 XCTAssertTrue(app.staticTexts["/project/Report.html"].exists)
                 app.buttons["View or edit over SFTP"].firstMatch.tap()
                 XCTAssertTrue(page.staticTexts["Build performance"].waitForExistence(timeout: 8))
+                checkDocumentSize(page, filename: filename)
             }
             app.buttons["Close"].tap()
             XCTAssertTrue(app.staticTexts["No click"].waitForExistence(timeout: 5))
+        }
+    }
+
+    func testRemoteFilesDocumentSizeAndReturn() {
+        if app.buttons["Remote files"].exists {
+            app.buttons["Remote files"].tap()
+        } else {
+            app.buttons["Command palette"].tap()
+            let files = app.buttons["palette.Remote files"]
+            XCTAssertTrue(files.waitForExistence(timeout: 5))
+            files.tap()
+        }
+        let browser = app.navigationBars["Remote files"]
+        XCTAssertTrue(browser.waitForExistence(timeout: 5))
+        let browserWidth = browser.frame.width
+        for name in ["Notes.md", "Report.htm", "Plain.txt"] {
+            let file = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+            XCTAssertTrue(file.waitForExistence(timeout: 5))
+            file.tap()
+            let bar = app.navigationBars[name]
+            XCTAssertTrue(bar.waitForExistence(timeout: 5))
+            if name == "Plain.txt" {
+                XCTAssertTrue(app.staticTexts["Window preview"].waitForExistence(timeout: 5))
+                XCTAssertEqual(bar.frame.width, browserWidth, accuracy: 2)
+            } else {
+                let page = app.webViews.firstMatch
+                XCTAssertTrue(page.staticTexts["Window preview"].waitForExistence(timeout: 8))
+                checkDocumentSize(page, filename: name)
+            }
+            bar.buttons["Close"].tap()
+            XCTAssertTrue(browser.waitForExistence(timeout: 5))
+            XCTAssertTrue(file.waitForExistence(timeout: 5))
         }
     }
 }

@@ -74,7 +74,10 @@ struct TerminalHome: View {
         }
         .background(ShortcutReceiver(owner: app, enabled: scenePhase == .active && !app.searching && app.sheet == nil &&
                                       app.closing == nil && renaming == nil && app.serverError == nil))
-        .sheet(item: $app.sheet, onDismiss: app.resumeSnippetKeyboard) { screen in
+        .documentSheet(item: $app.sheet, onDismiss: app.resumeSnippetKeyboard, file: { screen in
+            if case .preview(_, let item) = screen { return item }
+            return nil
+        }) { screen in
             switch screen {
             case .files(let tab, let path): FileBrowser(tab: tab, initialPath: path)
             case .preview(let tab, let item): FileEditor(tab: tab, item: item)

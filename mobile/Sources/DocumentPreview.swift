@@ -32,6 +32,8 @@ extension DocumentKind {
           background: \(hex(theme.bg)); font: -apple-system-body;
           max-width: 44em; margin: auto; padding: 1.2em 5% 3em; line-height: 1.55;
           overflow-wrap: anywhere; -webkit-text-size-adjust: 100%; caret-color: transparent; }
+        body:has(pre, .table) { max-width: 56em; }
+        body > p, body > blockquote, body > ul, body > ol { max-width: 44em; }
         h1,h2,h3,h4,h5,h6 { line-height: 1.25; margin: 1.25em 0 .45em; font-weight: 650; }
         h1 { font-size: 1.75em; letter-spacing: -.025em; } h2 { font-size: 1.35em; }
         h3 { font-size: 1.13em; } h4,h5,h6 { font-size: 1em; }

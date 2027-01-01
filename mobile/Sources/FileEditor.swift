@@ -1,5 +1,46 @@
 import SwiftUI
 
+@available(iOS 18, *)
+private struct DocumentSizing: PresentationSizing {
+    func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize {
+        // Ask for the largest sheet in this window, including after rotation
+        // or resizing. Keep the system's safe areas and pull-down gesture.
+        .infinity
+    }
+}
+
+extension View {
+    /// Both terminal links and the nested Remote files sheet open the same reader.
+    @ViewBuilder func documentSheet<Item: Identifiable, Panel: View>(
+        item: Binding<Item?>, onDismiss: (() -> Void)? = nil,
+        file: @escaping (Item) -> TerminalReference?, @ViewBuilder content: @escaping (Item) -> Panel
+    ) -> some View {
+        let expand: (Item) -> Bool = { value in
+            guard let ref = file(value) else { return false }
+            return DocumentKind(path: ref.value) != nil
+        }
+        if UIDevice.current.userInterfaceIdiom != .pad {
+            sheet(item: item, onDismiss: onDismiss, content: content)
+        } else if #available(iOS 18, *) {
+            sheet(item: item, onDismiss: onDismiss) { value in
+                if expand(value) { content(value).presentationSizing(DocumentSizing()) }
+                else { content(value) }
+            }
+        } else {
+            // iPadOS 17 has no presentationSizing. Ignore a late dismissal
+            // from the previous presenter when switching to File reference.
+            let route: (Bool) -> Binding<Item?> = { fullScreen in
+                Binding(get: { item.wrappedValue.flatMap { expand($0) == fullScreen ? $0 : nil } },
+                        set: { next in
+                            if let current = item.wrappedValue, expand(current) == fullScreen { item.wrappedValue = next }
+                        })
+            }
+            sheet(item: route(false), onDismiss: onDismiss, content: content)
+                .fullScreenCover(item: route(true), onDismiss: onDismiss, content: content)
+        }
+    }
+}
+
 struct FileEditor: View {
     @EnvironmentObject private var app: Workspace
     let tab: RemoteTab
@@ -205,6 +246,7 @@ private struct DocumentControls: View {
                     }
             }
         }
+        .frame(maxWidth: UIDevice.current.userInterfaceIdiom == .pad ? 400 : .infinity)
         .padding(.horizontal, 16).padding(.vertical, 8)
     }
 }

@@ -80,6 +80,16 @@ private struct DocumentProbe: View {
                         app.fileReply(FileReply(id: id, path: target, revision: "v1", error: nil, entries: nil,
                                                 data: Data(text.utf8), bytes: nil, total: nil, truncated: nil),
                                       from: tab, progress: false)
+                    } else if case .files = app.sheet, let id = app.fileCalls.keys.first {
+                        // Plain text is valid in all three formats. Leave the path
+                        // unset to exercise the actual selection in FileBrowser.
+                        let data = Data("Window preview".utf8)
+                        let entries = ["Notes.md", "Report.htm", "Plain.txt"].map {
+                            RemoteItem(name: $0, kind: "file", size: Int64(data.count), date: 0)
+                        }
+                        app.fileReply(FileReply(id: id, path: nil, revision: "v1", error: nil, entries: entries,
+                                                data: data, bytes: nil, total: nil, truncated: nil),
+                                      from: tab, progress: false)
                     }
                     // Bursts overlap touch-down and touch-up. Include idle
                     // intervals so XCTest can settle an open native menu.

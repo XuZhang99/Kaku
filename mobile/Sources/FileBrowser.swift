@@ -63,7 +63,9 @@ struct FileBrowser: View {
             }
             .searchable(text: $query, prompt: "Filter files")
             .interactiveDismissDisabled(transfer != nil)
-            .sheet(item: $preview) { item in FileEditor(tab: tab, item: item, changed: { reload() }) }
+            .documentSheet(item: $preview, file: { $0 }) { item in
+                FileEditor(tab: tab, item: item, changed: { reload() })
+            }
             .sheet(item: $uploading) { context in UploadPanel(context: context, changed: { reload() }) }
             .sheet(item: $exporting) { file in ExportPicker(file: file) }
             .sheet(isPresented: $configure) { FileSettings(tab: tab, value: prefs) }
