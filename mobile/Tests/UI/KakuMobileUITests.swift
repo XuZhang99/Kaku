@@ -274,10 +274,18 @@ import XCTest
         search.tap()
         search.typeText("missing-code")
         XCTAssertTrue(app.buttons["Insert Build project"].waitForNonExistence(timeout: 3))
-        search.buttons.firstMatch.tap()
-        // Clearing an iPad search field can also dismiss its keyboard.
+        // On iPad the sheet moves as the software keyboard comes up. Wait
+        // for that transition before tapping the small clear target, then
+        // verify the filter actually cleared before typing the next query.
+        _ = app.keyboards.firstMatch.waitForExistence(timeout: 3)
+        let clear = search.buttons.firstMatch
+        XCTAssertTrue(clear.waitForExistence(timeout: 4))
+        clear.tap()
+        XCTAssertTrue(app.buttons["Insert Build project"].waitForExistence(timeout: 4))
         search.tap()
-        search.typeText("make test")
+        search.typeText("make test\n")
+        _ = app.keyboards.firstMatch.waitForNonExistence(timeout: 3)
+        XCTAssertEqual(search.value as? String, "make test")
         tap("Insert Build project")
         XCTAssertTrue(app.alerts["Could not insert snippet"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.buttons["Copy code"].exists)
