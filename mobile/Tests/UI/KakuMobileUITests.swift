@@ -89,6 +89,43 @@ import XCTest
     }
 
     #if targetEnvironment(simulator)
+    func testAutoConnectTailscale() {
+        func openSettings() -> XCUIElement {
+            if app.buttons["sidebar.settings"].exists {
+                tap("sidebar.settings")
+            } else {
+                tap("Switch sessions")
+                tap("Settings")
+            }
+            title("Settings")
+            let toggle = app.switches["settings.autoConnectTailscale"].firstMatch
+            // Form creates the connection rows lazily below the first screen.
+            for _ in 0..<3 {
+                if toggle.exists && toggle.isHittable { break }
+                app.swipeUp()
+            }
+            XCTAssertTrue(toggle.waitForExistence(timeout: 4))
+            XCTAssertTrue(toggle.isHittable)
+            return toggle
+        }
+        let toggle = openSettings()
+        XCTAssertEqual(toggle.value as? String, "1")
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = "AutoConnect"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        XCTAssertEqual(toggle.value as? String, "0")
+        app.terminate()
+        app.launch()
+        let restored = openSettings()
+        XCTAssertEqual(restored.value as? String, "0")
+        restored.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        XCTAssertEqual(restored.value as? String, "1")
+        tap("Done")
+        XCTAssertEqual(app.buttons["header.tailscale"].value as? String, "Disconnected")
+    }
+
     func testAppIcons() {
         func openGallery() {
             if app.buttons["sidebar.settings"].exists {

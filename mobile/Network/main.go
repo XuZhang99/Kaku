@@ -8,13 +8,17 @@ import (
 	"io"
 	"net"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"sync"
 	"time"
 
 	"golang.org/x/crypto/ssh"
+	"tailscale.com/ipn"
 	"tailscale.com/ipn/ipnstate"
+	"tailscale.com/ipn/store"
 	"tailscale.com/tsnet"
 	"tailscale.com/types/logger"
 )
@@ -28,7 +32,7 @@ type request struct {
 	Attach                                bool
 	Port, Cols, Rows                      int
 	Data                                  []byte
-	Tail, Allow                           bool
+	Tail, Allow, AutoStart                bool
 	File                                  *fileRequest
 }
 type peer struct {
@@ -74,13 +78,13 @@ func handle(r request) {
 	defer state.Unlock()
 	switch r.Action {
 	case "start":
-		if state.node != nil || r.Dir == "" {
+		if state.stopNode != nil || r.Dir == "" {
 			return
 		}
 		node := &tsnet.Server{Dir: r.Dir, Hostname: "kaku-mobile", UserLogf: logger.Discard}
 		ctx, stop := context.WithCancel(context.Background())
-		state.node, state.stopNode = node, stop
-		go monitor(ctx, node)
+		state.stopNode = stop
+		go monitor(ctx, node, r.AutoStart)
 	case "stop":
 		for _, c := range state.sessions {
 			if c.tail {
@@ -92,7 +96,7 @@ func handle(r request) {
 				delete(state.saved, token)
 			}
 		}
-		if state.node != nil {
+		if state.stopNode != nil {
 			state.stopNode()
 		}
 	case "open", "resume":
@@ -174,21 +178,75 @@ func listPeers(st *ipnstate.Status) []peer {
 	return out
 }
 
-func monitor(ctx context.Context, node *tsnet.Server) {
+// savedProfile opens tsnet's existing store without starting a node. The state
+// file alone can also be left by an unfinished browser sign-in.
+func savedProfile(dir string) (ipn.StateStore, error) {
+	path := filepath.Join(dir, "tailscaled.state")
+	info, err := os.Stat(path)
+	if errors.Is(err, os.ErrNotExist) || err == nil && info.Size() == 0 {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	db, err := store.New(logger.Discard, path)
+	if err != nil {
+		return nil, err
+	}
+	profile, err := db.ReadState(ipn.CurrentProfileStateKey)
+	if errors.Is(err, ipn.ErrStateNotExist) || err == nil && len(profile) == 0 {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	data, err := db.ReadState(ipn.StateKey(profile))
+	if err != nil {
+		return nil, err
+	}
+	var prefs ipn.Prefs
+	if err := ipn.PrefsFromBytes(data, &prefs); err != nil {
+		return nil, err
+	}
+	if prefs.LoggedOut || prefs.Persist == nil || prefs.Persist.NodeID == "" {
+		return nil, nil
+	}
+	return db, nil
+}
+
+func monitor(ctx context.Context, node *tsnet.Server, automatic bool) {
 	end := "Off"
 	defer func() {
 		node.Close()
 		state.Lock()
+		if ctx.Err() != nil {
+			end = "Off"
+		}
 		state.node = nil
 		state.stopNode = nil
 		state.Unlock()
 		events <- event{Type: "network", Value: end}
 	}()
+	if automatic {
+		db, err := savedProfile(node.Dir)
+		if err != nil {
+			end = "Could not read Tailscale profile"
+			return
+		}
+		if db == nil || ctx.Err() != nil {
+			return
+		}
+		node.Store = db
+	}
 	client, err := node.LocalClient()
 	if err != nil {
 		end = "Could not start Tailscale"
 		return
 	}
+	// Do not expose a partially initialized server to SSH dialers.
+	state.Lock()
+	state.node = node
+	state.Unlock()
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
 	for {

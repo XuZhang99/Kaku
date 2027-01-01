@@ -35,6 +35,33 @@ extension Workspace {
             view.nativeBackgroundColor.isEqual(UIColor(theme.base))
                 && view.nativeForegroundColor.isEqual(UIColor(theme.text))
         }
+        func connectedToFixture() -> Bool {
+            status == "Running" && peers.contains { $0.ip == address }
+        }
+        if env["CHECK_AUTO_CONNECT"] == "off" {
+            await pause(900)
+            guard !autoConnectTailscale, status == "Off", login == nil, peers.isEmpty else {
+                mark("Disabled auto-connect failed " + status); return
+            }
+            startNode()
+            guard await waitFor(connectedToFixture) else { mark("Manual Tailscale connect failed " + status); return }
+            autoConnectTailscale = true
+            stopNode()
+            guard await waitFor({ self.status == "Off" }) else { mark("Manual disconnect failed"); return }
+            foregroundChanged(false)
+            foregroundChanged(true)
+            await pause(500)
+            guard status == "Off" else { mark("Disconnect on foreground failed"); return }
+            mark("DISABLED")
+            return
+        }
+        if env["CHECK_AUTO_CONNECT"] == "on" {
+            guard autoConnectTailscale, await waitFor(connectedToFixture), sessions.isEmpty else {
+                mark("Re-enabled auto-connect failed " + status); return
+            }
+            mark("ENABLED")
+            return
+        }
         if env["CHECK_APPEARANCE"] == "1" {
             await pause(750)
             guard theme.name == "Tokyo Night", appearance.favorites.contains("Kaku Light"),
@@ -42,11 +69,18 @@ extension Workspace {
                   settings.layout == .custom, settings.custom.first == "^R", settings.snippets.first?.text == "echo test",
                   spaces.count == 1, spaces[0].members.count == 2, spaces[0].panes.ids.count == 2
             else { mark("Restored appearance failed " + theme.name); return }
+            guard autoConnectTailscale, await waitFor(connectedToFixture), sessions.isEmpty else {
+                mark("Saved Tailscale login failed " + status); return
+            }
+            autoConnectTailscale = false
+            await pause(650)
+            guard connectedToFixture() else { mark("Switch interrupted the connection"); return }
             mark("RESTORED")
             return
         }
         mark("Launch")
         await pause(900)
+        guard status == "Off", autoConnectTailscale, login == nil else { mark("Fresh launch failed"); return }
         guard theme.name == "Kaku Dark", Theme.catalog.count == 1005,
               Set(Theme.catalog.map(\.name)).count == Theme.catalog.count,
               Theme.catalog.allSatisfy({ $0.ansi.count == 16 }),

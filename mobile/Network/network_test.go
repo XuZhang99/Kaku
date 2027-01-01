@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -243,15 +244,52 @@ func TestNoFallback(t *testing.T) {
 	}
 }
 
+func TestAutoStartWithoutLogin(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "tailscaled.state")
+	for _, tc := range []struct{ state, want string }{
+		{"", "Off"},
+		{"{}", "Off"},
+		{"invalid", "Could not read Tailscale profile"},
+	} {
+		if tc.state != "" {
+			if err := os.WriteFile(path, []byte(tc.state), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		handle(request{Action: "start", Dir: dir, AutoStart: true})
+		select {
+		case e := <-events:
+			if e.Type != "network" || e.Value != tc.want || e.Login != "" {
+				t.Fatalf("unexpected startup event %q %q", e.Type, e.Value)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("startup did not settle")
+		}
+		data, err := os.ReadFile(path)
+		if tc.state == "" && !os.IsNotExist(err) || string(data) != tc.state {
+			t.Fatal("startup changed unconfigured state")
+		}
+	}
+}
+
 func TestLogin(t *testing.T) {
 	control := &testcontrol.Server{RequireAuth: true, DERPMap: integration.RunDERPAndSTUN(t, logger.Discard, "127.0.0.1"), Logf: logger.Discard}
 	control.HTTPTestServer = httptest.NewServer(control)
 	defer control.HTTPTestServer.Close()
 	url := control.HTTPTestServer.URL
 	t.Setenv("TS_CONTROL_URL", url)
-	handle(request{Action: "start", Dir: t.TempDir()})
-	defer stopAndWait(t)
-	approved := false
+	dir := t.TempDir()
+	handle(request{Action: "start", Dir: dir})
+	defer func() {
+		state.Lock()
+		started := state.stopNode != nil
+		state.Unlock()
+		if started {
+			stopAndWait(t)
+		}
+	}()
+	approved, restarted := false, false
 	timer := time.NewTimer(30 * time.Second)
 	defer timer.Stop()
 	for {
@@ -260,13 +298,26 @@ func TestLogin(t *testing.T) {
 			if e.Type != "network" {
 				continue
 			}
+			if restarted && (e.Login != "" || e.Value == "Off" || strings.HasPrefix(e.Value, "Could not")) {
+				t.Fatalf("automatic reconnect failed in state %q", e.Value)
+			}
 			if !approved && strings.HasPrefix(e.Login, url+"/auth/") {
+				if db, err := savedProfile(dir); err != nil || db != nil {
+					t.Fatal("unfinished login was treated as a saved device")
+				}
 				approved = control.CompleteAuth(e.Login)
 			}
 			if e.Value == "Running" {
 				if !approved {
 					t.Fatal("missing interactive login")
 				}
+				if !restarted {
+					stopAndWait(t)
+					restarted = true
+					handle(request{Action: "start", Dir: dir, AutoStart: true})
+					continue
+				}
+				t.Log("Reconnected with the saved Tailscale identity without another sign-in")
 				return
 			}
 		case <-timer.C:

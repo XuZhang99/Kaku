@@ -74,6 +74,9 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
             for tab in sessions { settings.apply(tab.terminal, previous: oldValue) }
         }
     }
+    @Published var autoConnectTailscale = UserDefaults.standard.object(forKey: "tailscale.autoConnect") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(autoConnectTailscale, forKey: "tailscale.autoConnect") }
+    }
     @Published var status = "Off"
     @Published var login: URL?
     @Published var peers: [Peer] = []
@@ -116,6 +119,9 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
                 DispatchQueue.main.sync { self?.receive(event) }
             }
         }
+        // Once per app launch. Foregrounding after a manual disconnect must
+        // not restart the node, and enabling the preference never signs in.
+        if autoConnectTailscale { startNode(automatic: true) }
     }
 
     func changeAppearance(_ edit: (inout ThemePreferences) -> Void) {
@@ -149,17 +155,18 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
         String(decoding: bytes, as: UTF8.self).withCString { KakuCommand($0) }
     }
 
-    func startNode() {
+    func startNode(automatic: Bool = false) {
         guard !running else { return }
         do {
             var dir = URL.applicationSupportDirectory.appendingPathComponent("Tailnet", isDirectory: true)
+            if automatic && !FileManager.default.fileExists(atPath: dir.path) { return }
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true,
                 attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
             var v = URLResourceValues()
             v.isExcludedFromBackup = true
             try dir.setResourceValues(v)
             status = "Starting"
-            command("start", ["Dir": dir.path])
+            command("start", ["Dir": dir.path, "AutoStart": automatic])
         } catch { status = "Could not prepare storage" }
     }
 

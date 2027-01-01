@@ -124,7 +124,7 @@ struct SettingsPanel: View {
                     Toggle("Haptic feedback", isOn: $app.settings.haptics)
                 }.listRowBackground(app.theme.surface)
                 ActivityPreferences()
-                Section("Connections") {
+                Section {
                     NavigationLink { SSHPreferences() } label: { Label("SSH & tmux", systemImage: "key") }
                     Button { app.sheet = .network } label: {
                         HStack {
@@ -134,6 +134,12 @@ struct SettingsPanel: View {
                             Text(app.status).foregroundStyle(.secondary)
                         }
                     }
+                    Toggle("Auto-connect Tailscale", isOn: $app.autoConnectTailscale)
+                        .accessibilityIdentifier("settings.autoConnectTailscale")
+                } header: {
+                    Text("Connections")
+                } footer: {
+                    Text("Reconnect to Tailscale when Kaku launches after you’ve signed in. Turning this off keeps the current connection open.")
                 }.listRowBackground(app.theme.surface)
                 Section {
                     Button("Reset terminal settings", role: .destructive) { confirmReset = true }

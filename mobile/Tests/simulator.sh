@@ -37,6 +37,19 @@ xcrun simctl install "$device" "$out/Build/Build/Products/Debug-iphonesimulator/
 data="$(xcrun simctl get_app_container "$device" "$bundle" data)"
 cp "$out/fixture.key" "$data/Documents/disposable.key"
 xcrun simctl launch "$device" "$bundle"
+check_relaunch() {
+    local expected="$1" result
+    xcrun simctl terminate "$device" "$bundle"
+    SIMCTL_CHILD_CHECK_APPEARANCE="$2" SIMCTL_CHILD_CHECK_AUTO_CONNECT="$3" xcrun simctl launch "$device" "$bundle"
+    for j in {1..35}; do
+        result="$(cat "$data/Documents/result.txt" 2>/dev/null || true)"
+        if [[ "$result" == "$expected" ]]; then return 0; fi
+        case "$result" in *failed*|*missing*) echo "$result"; return 1 ;; esac
+        sleep 1
+    done
+    echo "Relaunch check failed for $expected ($result)"
+    return 1
+}
 last=""
 for i in {1..220}; do
     result="$(cat "$data/Documents/result.txt" 2>/dev/null || true)"
@@ -52,17 +65,13 @@ for i in {1..220}; do
     fi
     case "$result" in
         PASS)
-            xcrun simctl terminate "$device" "$bundle"
-            SIMCTL_CHILD_CHECK_APPEARANCE=1 xcrun simctl launch "$device" "$bundle"
-            for j in {1..15}; do
-                if grep -q '^RESTORED$' "$data/Documents/result.txt"; then
-                    echo 'PASS restored appearance'
-                    exit 0
-                fi
-                sleep 1
-            done
-            echo "Appearance failed to restore"
-            exit 1 ;;
+            check_relaunch RESTORED 1 ""
+            echo 'PASS restored appearance and signed-in Tailscale node'
+            check_relaunch DISABLED 0 off
+            echo 'PASS disabled auto-connect, manual connection and disconnect'
+            check_relaunch ENABLED 0 on
+            echo 'PASS re-enabled auto-connect'
+            exit 0 ;;
         *failed*|*missing*) exit 1 ;;
     esac
     sleep 1
