@@ -54,6 +54,9 @@ import XCTest
         XCTAssertTrue(search.waitForExistence(timeout: 3))
         search.tap()
         search.typeText("Settings")
+        // After typeText the software keyboard can slide back in and move
+        // the iPad sheet. A paired hardware keyboard may leave it hidden.
+        _ = app.keyboards.firstMatch.waitForExistence(timeout: 3)
         tap("palette.Settings")
         title("Settings")
         tap("Font & cursor")
