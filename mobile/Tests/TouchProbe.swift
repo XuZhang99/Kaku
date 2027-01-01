@@ -120,10 +120,16 @@ private struct TouchProbe: View {
                 }
                 .accessibilityValue(recorder.bytes.isEmpty ? "Empty" : "Received")
             }
-            Text(result).lineLimit(1).frame(height: 28).accessibilityIdentifier("trace")
-                .accessibilityValue(recorder.coasted ? "Coasted" : "Direct")
+            HStack {
+                Text(result).lineLimit(1).accessibilityIdentifier("trace")
+                    .accessibilityValue(recorder.coasted ? "Coasted" : "Direct")
+                Button { app.settings.haptics.toggle() } label: { Image(systemName: "waveform") }
+                    .accessibilityLabel("Toggle haptics")
+                    .accessibilityValue(app.settings.haptics ? "On" : "Off")
+            }.frame(height: 28)
             Text(app.console.getSelection() ?? "None")
                 .lineLimit(1).frame(height: 20).accessibilityIdentifier("selection")
+                .accessibilityValue(recorder.impacts.isEmpty ? "None" : recorder.impacts.joined(separator: ","))
             TerminalSurface(terminal: app.console)
             TerminalInputBar()
         }
@@ -131,7 +137,18 @@ private struct TouchProbe: View {
             // A remote TUI can repaint the status line while a user selects text.
             if active { app.console.feed(text: "\u{1b}7\u{1b}[1;1HUpdated\u{1b}8") }
         }
-        .onAppear {
+        .onAppear { [recorder] in
+            // Record when UIKit is asked for feedback without requiring a vibration motor.
+            if let terminal = app.console as? KakuTerminal {
+                let feedback = terminal.selectionFeedback
+                terminal.selectionFeedback = { [weak terminal, weak recorder] point in
+                    let holds = terminal?.gestureRecognizers?.compactMap { $0 as? UILongPressGestureRecognizer } ?? []
+                    let phase = holds.contains { $0.state == .began } ? "began" :
+                        (holds.contains { $0.state == .changed } ? "changed" : "other")
+                    recorder?.impacts.append(phase)
+                    feedback(point)
+                }
+            }
             app.console.getTerminal().setCursorStyle(.steadyBlock)
             app.console.terminalDelegate = recorder
             app.console.feed(text: (1...200).map { "中文测试 Scroll line \($0)  example text\r\n" }.joined())
@@ -141,6 +158,7 @@ private struct TouchProbe: View {
 
 private final class TouchRecorder: ObservableObject, TerminalViewDelegate {
     @Published var bytes: [UInt8] = []
+    @Published var impacts: [String] = []
     var coasted = false
     func send(source: TerminalView, data: ArraySlice<UInt8>) {
         // Ticks after every pan has reset are from the display link.

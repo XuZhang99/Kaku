@@ -7,6 +7,15 @@ final class KakuTerminal: TerminalView, UIGestureRecognizerDelegate {
     private var pinchStart = 0
     private var copyDelay: Task<Void, Never>?
 
+    lazy var selectionFeedback: (CGPoint) -> Void = {
+        if #available(iOS 17.5, *) {
+            let impact = UIImpactFeedbackGenerator(style: .light, view: self)
+            return { impact.impactOccurred(at: $0) }
+        }
+        let impact = UIImpactFeedbackGenerator(style: .light)
+        return { _ in impact.impactOccurred() }
+    }()
+
     func attach(_ workspace: Workspace) {
         owner = workspace
         terminalDelegate = workspace
@@ -39,6 +48,10 @@ final class KakuTerminal: TerminalView, UIGestureRecognizerDelegate {
         handleContentTap = { [weak self, weak workspace] col, row in
             guard let self, let workspace else { return false }
             return workspace.handleTap(source: self, column: col, row: row)
+        }
+        onLongPressSelection = { [weak self] point in
+            guard let self, self.owner?.settings.haptics == true else { return }
+            self.selectionFeedback(point)
         }
         let zoom = UIPinchGestureRecognizer(target: self, action: #selector(magnify(_:)))
         zoom.delegate = self

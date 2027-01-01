@@ -705,6 +705,17 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
                        height: CGFloat (selection.end.row-selection.start.row+1)*cellDimension.height)
     }
 
+    /// Fired once, as soon as a held finger selects non-blank text.
+    public var onLongPressSelection: ((CGPoint) -> Void)?
+    private var announcedLongPressSelection = false
+
+    private func announceLongPressSelection(at point: CGPoint) {
+        guard !announcedLongPressSelection, let onLongPressSelection, selection.hasSelectionRange,
+              !selection.getSelectedText().allSatisfy(\.isWhitespace) else { return }
+        announcedLongPressSelection = true
+        onLongPressSelection(point)
+    }
+
     // A held finger belongs to local selection, including in mouse-reporting
     // applications. Dragging before the hold threshold still scrolls normally.
     @objc func longPress(_ gesture: UILongPressGestureRecognizer) {
@@ -719,6 +730,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
 
         switch gesture.state {
         case .began:
+            announcedLongPressSelection = false
             editMenu.dismissMenu()
             selection.selectWordOrExpression(at: hit, in: buffer)
             if !selection.hasSelectionRange {
@@ -728,10 +740,13 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
                 selection.setSelection(start: hit, end: end)
                 selection.wordSelectionAnchor = (hit, selection.end)
             }
+            announceLongPressSelection(at: point)
             enableSelectionPanGesture()
         case .changed:
             guard selection.active else { return }
             selection.dragExtend(bufferPosition: hit)
+            // A press can start in the margin and reach text during a drag.
+            announceLongPressSelection(at: point)
         case .ended:
             guard selection.active else { return }
             selection.selectionMode = .character

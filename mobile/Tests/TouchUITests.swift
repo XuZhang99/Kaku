@@ -72,6 +72,8 @@ import XCTest
         app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y))
     }
 
+    private var impacts: String? { app.staticTexts["selection"].value as? String }
+
     private func drag(_ from: CGFloat, _ to: CGFloat, velocity: XCUIGestureVelocity = .slow) {
         point(0.5, from).press(forDuration: 0.06, thenDragTo: point(0.57, to),
                                withVelocity: velocity, thenHoldForDuration: 0.1)
@@ -120,6 +122,7 @@ import XCTest
         checkWheel(64)
         XCTAssertEqual(app.staticTexts["trace"].value as? String,
                        UIAccessibility.isReduceMotionEnabled ? "Direct" : "Coasted")
+        XCTAssertEqual(impacts, "None")
     }
 
     func testDisabledMouseReporting() throws {
@@ -161,6 +164,7 @@ import XCTest
         XCTAssertTrue(app.buttons["Share selection"].exists)
         XCTAssertTrue(app.buttons["Save as snippet"].isHittable)
         XCTAssertEqual(app.staticTexts["selection"].label, "sample")
+        XCTAssertEqual(impacts, "began")
         XCTAssertFalse(app.keyboards.firstMatch.exists)
         let menu = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Select All'")).firstMatch
         XCTAssertTrue(menu.waitForExistence(timeout: 3))
@@ -170,6 +174,28 @@ import XCTest
         XCTAssertEqual(read().trimmingCharacters(in: .whitespaces), "plain 0")
         drag(0.4, 0.65)
         checkWheel(64)
+        XCTAssertEqual(impacts, "began")
+    }
+
+    func testSelectionHapticsSetting() {
+        app.buttons["Mouse"].tap()
+        let toggle = app.buttons["Toggle haptics"]
+        XCTAssertEqual(toggle.value as? String, "On")
+        toggle.tap()
+        XCTAssertEqual(toggle.value as? String, "Off")
+        word().press(forDuration: 0.9)
+        XCTAssertTrue(app.buttons["Clear selection"].waitForExistence(timeout: 3))
+        XCTAssertEqual(app.staticTexts["selection"].label, "sample")
+        XCTAssertEqual(impacts, "None")
+        app.buttons["Clear selection"].tap()
+        toggle.tap()
+        XCTAssertEqual(toggle.value as? String, "On")
+        for expected in ["began", "began,began"] {
+            word().press(forDuration: 0.9)
+            XCTAssertTrue(app.buttons["Clear selection"].waitForExistence(timeout: 3))
+            XCTAssertEqual(impacts, expected)
+            app.buttons["Clear selection"].tap()
+        }
     }
 
     func testLongPressWideText() {
@@ -178,6 +204,7 @@ import XCTest
         let text = app.staticTexts["selection"].label
         XCTAssertTrue(text.hasPrefix("中"), text)
         XCTAssertFalse(text.contains("\u{0}"), text)
+        XCTAssertEqual(impacts, "began")
     }
 
     func testLongPressAcrossLines() {
@@ -187,6 +214,7 @@ import XCTest
         XCTAssertTrue(app.buttons["Clear selection"].waitForExistence(timeout: 3))
         let selected = app.staticTexts["selection"].label
         XCTAssertGreaterThan(selected.components(separatedBy: "sample").count, 2, selected)
+        XCTAssertEqual(impacts, "began")
         XCTAssertEqual(read().trimmingCharacters(in: .whitespaces), "selected 0")
     }
 
@@ -206,6 +234,16 @@ import XCTest
         let paste = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Paste'")).firstMatch
         XCTAssertTrue(paste.waitForExistence(timeout: 3))
         XCTAssertFalse(app.buttons["Clear selection"].exists)
+        XCTAssertEqual(impacts, "None")
+    }
+
+    func testLongPressFromBlankSpaceIntoText() {
+        app.buttons["Mouse"].tap()
+        word(at: 265).press(forDuration: 0.9, thenDragTo: word(at: 35),
+                            withVelocity: .slow, thenHoldForDuration: 0.1)
+        XCTAssertTrue(app.buttons["Clear selection"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["selection"].label.contains("terminal"))
+        XCTAssertEqual(impacts, "changed")
     }
 
     func testSelectionHandle() {
@@ -217,6 +255,7 @@ import XCTest
                            withVelocity: .slow, thenHoldForDuration: 0.1)
         let text = app.staticTexts["selection"].label
         XCTAssertTrue(text.contains("sample terminal"), text)
+        XCTAssertEqual(impacts, "began")
         XCTAssertEqual(read().trimmingCharacters(in: .whitespaces), "selected 0")
     }
 
@@ -227,6 +266,7 @@ import XCTest
         XCTAssertTrue(app.buttons["Clear selection"].waitForExistence(timeout: 3))
         let selected = app.staticTexts["selection"].label
         XCTAssertTrue(selected.contains("sample terminal"), selected)
+        XCTAssertEqual(impacts, "began")
         XCTAssertEqual(read().trimmingCharacters(in: .whitespaces), "selected 0")
     }
 }
