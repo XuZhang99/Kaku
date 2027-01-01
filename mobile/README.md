@@ -4,7 +4,7 @@ Native SwiftUI and UIKit terminal for iPhone and iPad, targeting iOS and iPadOS 
 
 ## Run
 
-The **KakuMobile-Xcode.zip** distribution includes KakuNet.xcframework for devices and Apple Silicon simulators. In a **fresh source checkout** without this framework, run `Network/build.sh` from the mobile directory first. The build needs Xcode and Go 1.27.5. Open `KakuMobile.xcodeproj`, select the KakuMobile scheme, choose an iPhone or iPad simulator, and press Run. For a physical device, choose your own signing team and a unique bundle identifier. No signing credentials are included.
+The **KakuMobile-Xcode.zip** distribution includes KakuNet.xcframework for devices and Apple Silicon simulators. In a **fresh source checkout** without this framework, run `Network/build.sh` from the mobile directory first. The build needs Xcode and Go 1.27.5. If the active developer directory is Command Line Tools, first set `export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` in that shell. Open `KakuMobile.xcodeproj`, select the KakuMobile scheme, choose an iPhone or iPad simulator, and press Run. For a physical device, choose your own signing team and a unique bundle identifier. No signing credentials are included.
 
 The initial Local console implements a small set of commands in the app's Documents folder. Type `help` for the list. It cannot launch a shell, run arbitrary binaries or install packages. Use a remote SSH session to work with development tools.
 
@@ -96,22 +96,17 @@ The network bridge uses Go 1.27.5, tailscale.com v1.106.8 and golang.org/x/crypt
 
 ```sh
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
-(cd Network && go mod verify && go vet -tags ts_omit_logtail ./... && go test -race -tags ts_omit_logtail -count=1 -v .)
+Tests/host.sh
 Network/build.sh
-mkdir -p .build
-xcrun swiftc Sources/LocalShell.swift Tests/LocalShellTests.swift -o .build/local-tests
-.build/local-tests
-xcrun swiftc Sources/PaneTree.swift Tests/PaneTests.swift -o .build/pane-tests
-.build/pane-tests
-xcrun swiftc Sources/ProgramStatus.swift Tests/ProgramStatusTests.swift -o .build/status-tests
-.build/status-tests
-xcrun swiftc Sources/AssistantAPI.swift Sources/AssistantChat.swift Tests/OfflineModel.swift Tests/AssistantTests.swift -o .build/assistant-tests
-.build/assistant-tests
 xcodebuild -project KakuMobile.xcodeproj -scheme KakuMobile -configuration Debug -destination 'generic/platform=iOS Simulator' ARCHS=arm64 -derivedDataPath .build/Simulator build
 xcodebuild -project KakuMobile.xcodeproj -scheme KakuMobile -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -derivedDataPath .build/Device build
 xcrun simctl list devices booted
-Tests/simulator.sh <booted-simulator-UDID>
+# Set UDID to the identifier of one of the booted devices.
+Tests/ui.sh "$UDID"
+Tests/simulator.sh "$UDID"
 ```
+
+The host script runs the Swift checks for the local console, pane layouts, agent reports and Assistant. It also verifies Go modules, runs vet and enables the race detector for the network tests. The UI script runs XCUITest on an isolated app identifier. It exercises real controls, including search, external keyboard shortcuts, the SSH form, split picker, Assistant drafts and themes. Both simulator scripts remove their test apps afterwards. Run them sequentially on each device.
 
 The simulator harness builds a throwaway bundle, uses local Tailscale control, DERP and STUN servers, and generates a disposable encrypted SSH key. It verifies light and dark appearance changes, live updates across simultaneous tabs, persisted preferences after relaunch, Keychain operations, simultaneous tailnet and direct connections, shortcut bytes, Chinese multiline paste, session isolation, TCP loss, unchanged tmux pane PID on recovery and a new login through a persisted bookmark. The tmux fixture uses a dedicated socket and a fixed sleep process. Neither fixture executes commands received over SSH. These tests do not contact live AI services or an owner's production tailnet.
 

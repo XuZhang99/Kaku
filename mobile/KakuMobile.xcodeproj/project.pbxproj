@@ -11,13 +11,29 @@
 		A10000000000000000000024 /* KakuNet.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A10000000000000000000023 /* KakuNet.xcframework */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		B20000000000000000000001 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A10000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A10000000000000000000003;
+			remoteInfo = KakuMobile;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
+		B20000000000000000000002 /* KakuMobileUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = KakuMobileUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000004 /* KakuMobile.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = KakuMobile.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000016 /* App.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = App.xcconfig; sourceTree = "<group>"; };
 		A10000000000000000000023 /* KakuNet.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = KakuNet.xcframework; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		B20000000000000000000003 /* UI */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Tests/UI;
+			sourceTree = "<group>";
+		};
 		A10000000000000000000006 /* Sources */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = Sources;
@@ -31,6 +47,12 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		B20000000000000000000004 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		A10000000000000000000009 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -50,6 +72,7 @@
 				A10000000000000000000006 /* Sources */,
 				A10000000000000000000007 /* Resources */,
 				A10000000000000000000023 /* KakuNet.xcframework */,
+				B20000000000000000000003 /* UI */,
 				A10000000000000000000005 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -58,6 +81,7 @@
 			isa = PBXGroup;
 			children = (
 				A10000000000000000000004 /* KakuMobile.app */,
+				B20000000000000000000002 /* KakuMobileUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -89,6 +113,21 @@
 			productReference = A10000000000000000000004 /* KakuMobile.app */;
 			productType = "com.apple.product-type.application";
 		};
+		B20000000000000000000005 /* KakuMobileUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B20000000000000000000006;
+			buildPhases = (
+				B20000000000000000000007 /* Sources */,
+				B20000000000000000000004 /* Frameworks */,
+			);
+			buildRules = ();
+			dependencies = (B20000000000000000000008,);
+			fileSystemSynchronizedGroups = (B20000000000000000000003 /* UI */,);
+			name = KakuMobileUITests;
+			productName = KakuMobileUITests;
+			productReference = B20000000000000000000002 /* KakuMobileUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -97,6 +136,9 @@
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 2600;
+				TargetAttributes = {
+					B20000000000000000000005 = {TestTargetID = A10000000000000000000003;};
+				};
 			};
 			buildConfigurationList = A10000000000000000000010 /* Build configuration list for PBXProject "KakuMobile" */;
 			developmentRegion = en;
@@ -115,6 +157,7 @@
 			projectRoot = "";
 			targets = (
 				A10000000000000000000003 /* KakuMobile */,
+				B20000000000000000000005 /* KakuMobileUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -137,7 +180,21 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B20000000000000000000007 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		B20000000000000000000008 = {
+			isa = PBXTargetDependency;
+			target = A10000000000000000000003 /* KakuMobile */;
+			targetProxy = B20000000000000000000001;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		A10000000000000000000012 /* Debug */ = {
@@ -179,6 +236,30 @@
 			};
 			name = Release;
 		};
+		B20000000000000000000009 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.kaku.mobile.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = KakuMobile;
+			};
+			name = Debug;
+		};
+		B2000000000000000000000A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.kaku.mobile.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = KakuMobile;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -196,6 +277,15 @@
 			buildConfigurations = (
 				A10000000000000000000014 /* Debug */,
 				A10000000000000000000015 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B20000000000000000000006 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B20000000000000000000009 /* Debug */,
+				B2000000000000000000000A /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

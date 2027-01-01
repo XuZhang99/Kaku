@@ -3,7 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 testdir="$1"
-mkdir "$testdir"
+mkdir -p "$testdir/Tests"
+cp -R Tests/UI "$testdir/Tests/"
 cp -R App.xcconfig KakuMobile.xcodeproj Info.plist Sources Resources Packages KakuNet.xcframework "$testdir/"
 cp Tests/SimulatorSmoke.swift Tests/OfflineModel.swift "$testdir/Sources/"
 sed -i '' '/\.environmentObject(app)/a\

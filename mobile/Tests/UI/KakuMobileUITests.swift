@@ -1,0 +1,107 @@
+import XCTest
+
+@MainActor final class KakuMobileUITests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        app = XCUIApplication()
+        app.launch()
+        XCTAssertTrue(app.buttons["Command palette"].firstMatch.waitForExistence(timeout: 12))
+    }
+
+    private func tap(_ button: String, file: StaticString = #filePath, line: UInt = #line) {
+        let item = app.buttons[button].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 6), "Missing button \(button)", file: file, line: line)
+        item.tap()
+    }
+
+    private func title(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(app.navigationBars[text].waitForExistence(timeout: 6), "Missing screen \(text)", file: file, line: line)
+    }
+
+    func testPaletteAndSettings() {
+        tap("Command palette")
+        title("Commands")
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 3))
+        search.tap()
+        search.typeText("Settings")
+        let settings = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Settings'")).firstMatch
+        XCTAssertTrue(settings.waitForExistence(timeout: 4))
+        settings.tap()
+        title("Settings")
+        tap("Font & cursor")
+        title("Font & cursor")
+        XCTAssertTrue(app.buttons["Reset text size"].firstMatch.waitForExistence(timeout: 3))
+    }
+
+    func testSSHAndSessions() {
+        tap("New SSH connection")
+        title("New SSH session")
+        XCTAssertTrue(app.textFields["Host or IP address"].exists)
+        tap("Private key")
+        XCTAssertTrue(app.buttons["Import from Files"].firstMatch.waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["Connect"].firstMatch.isEnabled)
+        tap("Cancel")
+        tap("Switch sessions")
+        tap("Split below")
+        title("Split below")
+        tap("New SSH session")
+        title("New SSH session")
+        tap("Cancel")
+        // The iPad sidebar has a dedicated Workspaces control.
+        if !app.buttons["Toggle sidebar"].exists { tap("Switch sessions") }
+        tap("Workspaces")
+        title("Workspaces")
+    }
+
+    func testAssistantAndTheme() {
+        tap("Kaku Assistant")
+        title("Kaku Assistant")
+        tap("Generate a shell command")
+        let draft = app.textFields.firstMatch
+        XCTAssertTrue(draft.waitForExistence(timeout: 4))
+        draft.tap()
+        draft.typeText("show the current directory")
+        tap("Assistant actions")
+        tap("Assistant settings")
+        title("Assistant settings")
+        XCTAssertTrue(app.secureTextFields.firstMatch.waitForExistence(timeout: 4))
+        tap("Cancel")
+        title("Kaku Assistant")
+        XCTAssertEqual(app.textFields.firstMatch.value as? String, "show the current directory")
+        tap("Done")
+        tap("Themes")
+        title("Themes")
+    }
+
+    func testHardwareFind() {
+        // The repeating cursor animation never becomes idle for XCUITest.
+        // Exercise the real settings picker before focusing the terminal.
+        app.typeKey(",", modifierFlags: .command)
+        title("Settings")
+        tap("Font & cursor")
+        title("Font & cursor")
+        let cursor = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Cursor'")).firstMatch
+        XCTAssertTrue(cursor.waitForExistence(timeout: 4))
+        cursor.tap()
+        tap("Steady Block")
+        app.navigationBars["Font & cursor"].buttons.firstMatch.tap()
+        title("Settings")
+        tap("Done")
+        tap("Toggle keyboard")
+        // A simulator with a software keyboard changes responders during
+        // presentation. A paired hardware keyboard may have no keyboard view.
+        _ = app.keyboards.firstMatch.waitForExistence(timeout: 2)
+        app.typeKey("f", modifierFlags: .command)
+        let field = app.textFields["Find in terminal"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("Local")
+        tap("Next match")
+        tap("Close search")
+        app.typeKey("p", modifierFlags: [.command, .shift])
+        title("Commands")
+    }
+}
