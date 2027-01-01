@@ -41,7 +41,7 @@ import Foundation
     private static func probe(_ browser: AgentBrowser, target: String) throws {
         let files = FileManager.default
         let folder = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
-            .appendingPathComponent("browser test")
+            .appendingPathComponent("browser test \(UUID().uuidString)")
         try files.createDirectory(at: folder, withIntermediateDirectories: false)
         defer { try? files.removeItem(at: folder) }
         func executable(_ name: String, _ script: String) throws {
@@ -59,6 +59,8 @@ import Foundation
         try executable("claude", #"""
         test "$*" = "--continue"
         xdg-open "$URL"; open -- "$URL"
+        # Model a detached browser process with no controlling terminal.
+        /usr/bin/python3 -IB -c 'import os; os.setsid(); os.execlp("xdg-open", "xdg-open", os.environ["URL"])' </dev/null >/dev/null
         """#)
         func run(_ command: String, url: String, mode: String = "") throws -> String {
             let task = Process()
@@ -82,7 +84,7 @@ import Foundation
         let direct = try run("codex resume --last", url: target)
         precondition(direct.contains(osc), direct.debugDescription)
         let both = try run("claude --continue", url: target)
-        precondition(both.contains(osc + osc), both.debugDescription)
+        precondition(both.contains(osc + osc + osc), both.debugDescription)
         let passthrough = try run("codex resume --last", url: target, mode: "on")
         precondition(passthrough.contains("\u{1b}Ptmux;\u{1b}" + osc + "\u{1b}\\"))
         let plain = try run("codex resume --last", url: target, mode: "off")

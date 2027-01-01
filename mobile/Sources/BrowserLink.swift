@@ -60,13 +60,14 @@ final class AgentBrowser {
     var launchPrefix: String {
         let launch = #"""
         set -e; d=$(mktemp -d "${TMPDIR:-/tmp}/kaku.XXXXXXXX");
-        trap "$1" 0; printf "%s\n" "#!/bin/sh" "$2" >"$d/xdg-open";
+        trap "$1" 0; t=$(tty); test -c "$t"; ln -s "$t" "$d/tty";
+        printf "%s\n" "#!/bin/sh" "$2" >"$d/xdg-open";
         chmod 700 "$d/xdg-open"; ln -s xdg-open "$d/open"; shift 2;
         PATH="$d:$PATH" BROWSER="$d/xdg-open" "$@"
         """#
-        let cleanup = #"rm -f "$d/open" "$d/xdg-open"; rmdir "$d""#
-        // Some clients discard stdout. Use the controlling terminal. With
-        // passthrough disabled, tmux can still show a tappable plain URL.
+        let cleanup = #"rm -f "$d/open" "$d/xdg-open" "$d/tty"; rmdir "$d""#
+        // A detached opener has no /dev/tty. Use the launcher's PTY while
+        // the helper exists. If tmux blocks passthrough, print a plain URL.
         let helper = #"""
         for u do :; done;
         case "$u" in *[[:cntrl:]]*|*[[:space:]]*) exit 1;; http://*|https://*) ;; *) exit 1;; esac;
@@ -75,7 +76,7 @@ final class AgentBrowser {
         if [ -n "$TMUX" ]; then
         case "$(tmux show -Apv -t "$TMUX_PANE" allow-passthrough 2>/dev/null)" in
         on|all) fmt="\033Ptmux;\033$fmt\033\134";; *) fmt="\r\n%s\r\n";; esac; fi;
-        printf "$fmt" "$u" >/dev/tty
+        t="${0%/*}/tty"; test -c "$t" && printf "$fmt" "$u" >>"$t"
         """#
         return "sh -c '\(launch)' kaku '\(cleanup)' '\(helper)' ".replacingOccurrences(of: "\n", with: " ")
     }
