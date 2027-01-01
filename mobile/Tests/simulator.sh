@@ -16,7 +16,10 @@ trap cleanup EXIT
 Tests/prepare-simulator.sh "$out/App"
 sed -i '' "s/dev.kaku.mobile.smoke/$bundle/" "$out/App/App.xcconfig"
 xcodebuild -project "$out/App/KakuMobile.xcodeproj" -scheme KakuMobile -configuration Debug \
-    -destination 'generic/platform=iOS Simulator' -derivedDataPath "$out/Build" ARCHS=arm64 build >"$out/build.log" || { tail -60 "$out/build.log"; exit 1; }
+    -destination 'generic/platform=iOS Simulator' -derivedDataPath "$out/Build" ARCHS=arm64 build >"$out/build.log" 2>&1 || {
+        grep -F 'error:' "$out/build.log" | tail -20 || tail -60 "$out/build.log"
+        exit 1
+    }
 (cd Network && KAKU_SIM_FIXTURE="$out/fixture" go test -tags ts_omit_logtail -count=1 -run '^TestTailnet$' -timeout 12m .) &
 server=$!
 for i in {1..180}; do

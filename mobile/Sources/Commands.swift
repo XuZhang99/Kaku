@@ -165,6 +165,7 @@ struct CommandPalette: View {
                                 }
                             }.contentShape(Rectangle())
                         }.buttonStyle(.plain)
+                            .accessibilityIdentifier("palette.\(cmd.rawValue)")
                     }
                 }.listRowBackground(app.theme.surface)
                 Section("Sessions") {
@@ -201,6 +202,20 @@ enum HardwareShortcuts {
         register("+", title: "Larger text")
         for number in 1...9 { register(String(number), title: "Session \(number)") }
         return items
+    }
+
+    static func isLocal(_ input: String, modifiers: UIKeyModifierFlags, in owner: Workspace) -> Bool {
+        guard modifiers.contains(.command), modifiers.isDisjoint(with: [.alternate, .control]) else { return false }
+        let shift = modifiers.contains(.shift)
+        let key = input.lowercased()
+        if !shift && (["a", "c", "v", "x", "+"].contains(key) || (1...9).contains(Int(key) ?? -1)) {
+            return true
+        }
+        if shift && (key == "+" || key == "=") { return true }
+        let base = ["{": "[", "}": "]", "\n": "\r"][key] ?? key
+        return TerminalCommand.allCases.contains {
+            $0.shortcut == base && $0.shift == shift && $0.enabled(in: owner)
+        }
     }
 
     static func run(_ item: UIKeyCommand, in owner: Workspace) {

@@ -27,9 +27,7 @@ import XCTest
         XCTAssertTrue(search.waitForExistence(timeout: 3))
         search.tap()
         search.typeText("Settings")
-        let settings = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Settings'")).firstMatch
-        XCTAssertTrue(settings.waitForExistence(timeout: 4))
-        settings.tap()
+        tap("palette.Settings")
         title("Settings")
         tap("Font & cursor")
         title("Font & cursor")
@@ -76,10 +74,17 @@ import XCTest
         title("Themes")
     }
 
+    // XCUITest attaches a virtual keyboard on the first modifier press.
+    // Allow iOS to register the app's commands before the non-modifier key.
+    private func shortcut(_ input: String, shift: Bool = false) {
+        app.typeKey(.shift, modifierFlags: [])
+        app.typeKey(input, modifierFlags: shift ? [.command, .shift] : .command)
+    }
+
     func testHardwareFind() {
         // The repeating cursor animation never becomes idle for XCUITest.
         // Exercise the real settings picker before focusing the terminal.
-        app.typeKey(",", modifierFlags: .command)
+        shortcut(",")
         title("Settings")
         tap("Font & cursor")
         title("Font & cursor")
@@ -94,14 +99,14 @@ import XCTest
         // A simulator with a software keyboard changes responders during
         // presentation. A paired hardware keyboard may have no keyboard view.
         _ = app.keyboards.firstMatch.waitForExistence(timeout: 2)
-        app.typeKey("f", modifierFlags: .command)
+        shortcut("f")
         let field = app.textFields["Find in terminal"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
         field.typeText("Local")
         tap("Next match")
         tap("Close search")
-        app.typeKey("p", modifierFlags: [.command, .shift])
+        shortcut("p", shift: true)
         title("Commands")
     }
 }

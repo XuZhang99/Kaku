@@ -27,6 +27,11 @@ final class KakuTerminal: TerminalView, UIGestureRecognizerDelegate {
                 workspace.reportActivity(self, report)
             } else if code == 133 { workspace.shellMark(self, raw) }
         }
+        isApplicationKey = { [weak workspace] key in
+            guard let workspace else { return false }
+            if key.keyCode == .keyboardLeftGUI || key.keyCode == .keyboardRightGUI { return true }
+            return HardwareShortcuts.isLocal(key.charactersIgnoringModifiers, modifiers: key.modifierFlags, in: workspace)
+        }
         handleContentTap = { [weak self, weak workspace] col, row in
             guard let self, let workspace else { return false }
             return workspace.handleTap(source: self, column: col, row: row)

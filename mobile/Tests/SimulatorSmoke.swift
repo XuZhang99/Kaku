@@ -79,6 +79,31 @@ extension Workspace {
         await pause(500)
         guard screen(console).contains("Local commands"), screen(console).contains("本地测试") else { mark("Local failed");return }
         await shot("Local")
+        // Exercise UIKit's responder chain independently of the virtual
+        // keyboard timing in XCUITest. No typed character enters the shell.
+        func shortcut(_ key: String, from responder: UIResponder) -> Bool {
+            guard responder.isFirstResponder, let command = responder.keyCommands?.first(where: {
+                $0.input == key && $0.modifierFlags == .command
+            }), let action = command.action, responder.canPerformAction(action, withSender: command) else { return false }
+            return UIApplication.shared.sendAction(action, to: nil, from: command, for: nil)
+        }
+        let normalSize = settings.fontSize
+        guard HardwareShortcuts.isLocal("f", modifiers: .command, in: self),
+              HardwareShortcuts.isLocal("P", modifiers: [.command, .shift], in: self),
+              !HardwareShortcuts.isLocal("f", modifiers: .control, in: self),
+              !HardwareShortcuts.isLocal("c", modifiers: .control, in: self),
+              !HardwareShortcuts.isLocal("o", modifiers: [.command, .alternate], in: self),
+              let receiver = shortcutReceiver, shortcut("=", from: receiver), settings.fontSize == normalSize + 1,
+              shortcut("0", from: receiver), settings.fontSize == normalSize else { mark("Keyboard focus failed");return }
+        console.feed(text: "\u{1b}[>31u")
+        guard !console.getTerminal().keyboardEnhancementFlags.isEmpty,
+              console.becomeFirstResponder(), shortcut("f", from: console), searching else {
+            mark("Focused terminal keyboard shortcut failed");return
+        }
+        console.feed(text: "\u{1b}[<u")
+        stopSearch()
+        guard await waitFor({ receiver.isFirstResponder }) else { mark("Shortcut focus restoration failed");return }
+        await pause(500)
         var find = FindState(query: "LOCAL COMMANDS", exactCase: true)
         find.search(in: console)
         guard find.message == "No matches" else { mark("Case matching failed"); return }

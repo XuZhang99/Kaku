@@ -164,6 +164,10 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
     private var lastReportedLink: String?
     var commandActive = false
     private var activeCommandKeys: Set<UIKeyboardHIDUsage> = []
+    /// App shortcuts belong to UIKit even when a TUI asks Kitty for every key.
+    /// Remember the down event since modifier flags can change before key-up.
+    public var isApplicationKey: ((UIKey) -> Bool)?
+    private var applicationKeys: Set<UIKeyboardHIDUsage> = []
     private var pointerInteraction: UIPointerInteraction?
     private var hoverGesture: UIHoverGestureRecognizer?
     private var didFinishSetup = false
@@ -2703,6 +2707,11 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
                 commandActive = true
             }
             uitiLog("pressesBegan keyCode:\(key.keyCode) chars:\(key.characters.debugDescription) ignoring:\(key.charactersIgnoringModifiers.debugDescription) modifiers:\(key.modifierFlags)")
+            if isApplicationKey?(key) == true {
+                applicationKeys.insert(key.keyCode)
+                continue
+            }
+            applicationKeys.remove(key.keyCode)
             if kittyFlags.isEmpty,
                key.modifierFlags.contains(.command),
                !(key.modifierFlags.contains(.alternate) && key.charactersIgnoringModifiers == "o") {
@@ -2992,8 +3001,10 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         keyRepeat?.invalidate()
         keyRepeat = nil
         let wasCommandActive = commandActive
+        let reserved = applicationKeys
         for press in presses {
             guard let key = press.key else { continue }
+            applicationKeys.remove(key.keyCode)
             switch key.keyCode {
             case .keyboardLeftGUI, .keyboardRightGUI:
                 activeCommandKeys.remove(key.keyCode)
@@ -3021,7 +3032,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         let flags = terminal.keyboardEnhancementFlags
         if flags.contains(.reportEvents) {
             for press in presses {
-                guard let key = press.key else { continue }
+                guard let key = press.key, !reserved.contains(key.keyCode) else { continue }
                 let hasAltOrCtrl = key.modifierFlags.contains(.control) || (optionAsMetaKey && key.modifierFlags.contains(.alternate))
                 let functionKey = kittyFunctionalKey(for: key.keyCode)
                 if let functionKey, isKittyModifierKey(functionKey) && !flags.contains(.reportAllKeys) {
