@@ -1002,9 +1002,76 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         imgView.tintColor = .white
     }
 
-    @objc func panMouseHandler (_ gestureRecognizer: UIPanGestureRecognizer){
+    // Lock the gesture to one route before emitting a mouse press. Sending
+    // even a single button-down first starts a selection in terminal UIs.
+    private final class MousePan: UIPanGestureRecognizer {
+        var fingerStart: CGPoint?
+        var wheelTarget: (grid: Position, pixels: Position)?
+        var remainder: CGFloat = 0
+
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+            if numberOfTouches == 0, let touch = touches.first, touch.type == .direct {
+                fingerStart = touch.location(in: view)
+            }
+            super.touchesBegan(touches, with: event)
+        }
+
+        override func reset() {
+            super.reset()
+            fingerStart = nil
+            wheelTarget = nil
+            remainder = 0
+        }
+    }
+
+    open override func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+        if gesture === panMouseGesture {
+            return allowMouseReporting && !selection.active && terminal.mouseMode != .off
+                && !shiftBypassesMouseReporting(for: gesture)
+        }
+        return super.gestureRecognizerShouldBegin(gesture)
+    }
+
+    private func scrollMouse(_ gesture: MousePan, grid: Position, pixels: Position) {
+        guard cellDimension.height > 0, gesture.state != .cancelled else { return }
+        let delta = gesture.translation(in: self).y
+        gesture.setTranslation(.zero, in: self)
+        // A direction change should react immediately, even after a partial row.
+        if delta * gesture.remainder < 0 { gesture.remainder = 0 }
+        gesture.remainder += delta
+        let lines = Int(gesture.remainder / cellDimension.height)
+        guard lines != 0 else { return }
+        gesture.remainder -= CGFloat(lines) * cellDimension.height
+
+        let flags = gesture.modifierFlags
+        let button = terminal.encodeButton(button: lines > 0 ? 4 : 5, release: false,
+                                           shift: flags.contains(.shift), meta: flags.contains(.alternate),
+                                           control: flags.contains(.control))
+        // Cap bursts from a fast flick or a stalled frame. Wheel events are
+        // discrete, with no matching button-up or motion packet.
+        for _ in 0..<min(abs(lines), 8) {
+            terminal.sendEvent(buttonFlags: button, x: grid.col, y: grid.row,
+                               pixelX: pixels.col, pixelY: pixels.row)
+        }
+    }
+
+    @objc private func panMouseHandler(_ gestureRecognizer: MousePan) {
         guard gestureRecognizer.view != nil else { return }
         if allowMouseReporting && !shiftBypassesMouseReporting(for: gestureRecognizer) && terminal.mouseMode != .off {
+            if gestureRecognizer.state == .began, let start = gestureRecognizer.fingerStart {
+                let point = gestureRecognizer.location(in: self)
+                if abs(point.y - start.y) * 1.5 >= abs(point.x - start.x) {
+                    // Keep scrolling the original pane even if the finger crosses a divider.
+                    let hit = calculateTapHit(point: start).grid
+                    let row = min(terminal.rows - 1, max(0, hit.row - terminal.displayBuffer.yDisp))
+                    let pixels = Position(col: Int(start.x - bounds.minX), row: Int(start.y - bounds.minY))
+                    gestureRecognizer.wheelTarget = (Position(col: hit.col, row: row), pixels)
+                }
+            }
+            if let target = gestureRecognizer.wheelTarget {
+                scrollMouse(gestureRecognizer, grid: target.grid, pixels: target.pixels)
+                return
+            }
             switch gestureRecognizer.state {
             case .began:
                 // send the initial tap
@@ -1117,8 +1184,10 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         guard panMouseGesture == nil else {
             return
         }
-        let gesture = UIPanGestureRecognizer (target: self, action: #selector(panMouseHandler))
+        let gesture = MousePan(target: self, action: #selector(panMouseHandler))
+        gesture.maximumNumberOfTouches = 1
         addGestureRecognizer(gesture)
+        panGestureRecognizer.require(toFail: gesture)
         panMouseGesture = gesture
     }
 

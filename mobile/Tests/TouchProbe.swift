@@ -1,0 +1,71 @@
+// Only compiled into the disposable app built by Tests/ui.sh.
+import SwiftUI
+import SwiftTerm
+
+struct UITestHome: View {
+    var body: some View {
+        if ProcessInfo.processInfo.arguments.contains("--touch-probe") {
+            TouchProbe()
+        } else {
+            TerminalHome()
+        }
+    }
+}
+
+private struct TouchProbe: View {
+    @EnvironmentObject private var app: Workspace
+    @State private var recorder = TouchRecorder()
+    @State private var result = "Ready"
+
+    var body: some View {
+        VStack {
+            HStack {
+                Button("Mouse") {
+                    // Codex's alternate screen, motion tracking and SGR coordinates.
+                    app.console.feed(text: "\u{1b}[?1049h\u{1b}[?1007l\u{1b}[?1000h\u{1b}[?1002h\u{1b}[?1003h\u{1b}[?1006h")
+                    let text = String(repeating: "sample terminal output\r\n", count: max(0, app.console.getTerminal().rows - 1))
+                    app.console.feed(text: text)
+                    recorder.bytes.removeAll()
+                }
+                Button("Shell") {
+                    app.console.feed(text: "\u{1b}[?1006l\u{1b}[?1003l\u{1b}[?1002l\u{1b}[?1000l\u{1b}[?1049l")
+                    recorder.bytes.removeAll()
+                }
+                Button("Inline") {
+                    app.console.feed(text: "\u{1b}[?1000h\u{1b}[?1006h")
+                    recorder.bytes.removeAll()
+                }
+                Button("Disabled") {
+                    app.console.allowMouseReporting = false
+                    app.console.feed(text: "\u{1b}[?1000h\u{1b}[?1006h")
+                    recorder.bytes.removeAll()
+                }
+                Button("Read") {
+                    let console = app.console
+                    let text = String(decoding: recorder.bytes, as: UTF8.self)
+                    let selection = console.hasActiveSelection ? "selected" : "plain"
+                    result = "\(selection) \(console.getTerminal().buffer.yDisp) " + text.replacingOccurrences(of: "\u{1b}", with: "ESC")
+                    recorder.bytes.removeAll()
+                }
+            }
+            Text(result).lineLimit(1).frame(height: 28).accessibilityIdentifier("trace")
+            TerminalSurface(terminal: app.console)
+        }
+        .onAppear {
+            app.console.getTerminal().setCursorStyle(.steadyBlock)
+            app.console.terminalDelegate = recorder
+            app.console.feed(text: (1...200).map { "Scroll line \($0)  example text\r\n" }.joined())
+        }
+    }
+}
+
+private final class TouchRecorder: TerminalViewDelegate {
+    var bytes: [UInt8] = []
+    func send(source: TerminalView, data: ArraySlice<UInt8>) { bytes.append(contentsOf: data) }
+    func sizeChanged(source: TerminalView, newCols: Int, newRows: Int) {}
+    func setTerminalTitle(source: TerminalView, title: String) {}
+    func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
+    func scrolled(source: TerminalView, position: Double) {}
+    func requestOpenLink(source: TerminalView, link: String, params: [String: String]) {}
+    func rangeChanged(source: TerminalView, startY: Int, endY: Int) {}
+}

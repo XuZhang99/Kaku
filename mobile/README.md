@@ -24,7 +24,8 @@ Use **⌘** in the header or **⇧⌘P** for a searchable list of actions and se
 
 - Kaku handles its Command shortcuts locally even when an interactive terminal app requests key release events through the Kitty keyboard protocol. Control combinations such as **Ctrl+C** still go to the terminal.
 - **⌘F** finds text across the terminal buffer. Use the magnifying glass for case-sensitive and regex modes. Move between matches using the up and down arrows. **⌘K** clears scrollback.
-- Tap a web address to inspect it before opening. File references include line and column information when present. Apps using mouse reporting can capture taps. Long-press to select, copy or share terminal output, or add it to a remote session's Agent draft.
+- Swipe vertically with one finger to scroll. When Codex or another terminal app requests mouse input, Kaku sends wheel events at the starting point of the swipe. Drag horizontally to begin a mouse drag. Long-press and choose **Select** for local text selection.
+- Tap a web address to inspect it before opening. File references include line and column information when present. Apps using mouse reporting can capture taps. You can copy or share selected terminal output, or add it to a remote session's Agent draft.
 - In **Settings → Shortcut bar**, choose Shell, Vim, tmux or Agents. Customize a preset to reorder keys, add control sequences or create single-line text shortcuts. Snippets are stored locally in preferences. Avoid secrets.
 
 ## Connect and authenticate
@@ -101,7 +102,7 @@ Tests/ui.sh "$UDID"
 Tests/simulator.sh "$UDID"
 ```
 
-The host script runs the Swift checks for the local console, pane layouts and agent reports. It also verifies Go modules, runs vet and enables the race detector for the network tests. The UI script runs XCUITest on an isolated app identifier. It exercises real controls, including search, external keyboard shortcuts, the SSH form, split picker, Tailscale navigation and themes. Both simulator scripts remove their test apps afterwards. Run the scripts sequentially and use one device at a time for hardware keyboard tests.
+The host script runs the Swift checks for the local console, pane layouts and agent reports. It also verifies Go modules, runs vet and enables the race detector for the network tests. The UI script runs XCUITest on an isolated app identifier. It exercises real controls, including search, external keyboard shortcuts, the SSH form, split picker, Tailscale navigation and themes. A test-only terminal captures the bytes sent by real swipes with Codex mouse modes enabled and checks native scrollback, dragging and text selection. Both simulator scripts remove their test apps afterwards. Run the scripts sequentially and use one device at a time for hardware keyboard tests.
 
 The simulator harness builds a throwaway bundle, uses local Tailscale control, DERP and STUN servers, and generates a disposable encrypted SSH key. It verifies light and dark appearance changes, live updates across simultaneous tabs, persisted preferences after relaunch, Keychain operations, simultaneous tailnet and direct connections, shortcut bytes, Chinese multiline paste, session isolation, TCP loss, unchanged tmux pane PID on recovery and a new login through a persisted bookmark. The tmux fixture uses a dedicated socket and a fixed sleep process. Neither fixture executes commands received over SSH. The tests use an isolated tailnet.
 
