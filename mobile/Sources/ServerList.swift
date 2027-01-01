@@ -3,21 +3,16 @@ import SwiftUI
 struct ServerLabel: View {
     @EnvironmentObject private var app: Workspace
     let server: Destination
-    var inSettings = false
 
     var body: some View {
         HStack(spacing: 12) {
-            if inSettings {
-                if server.peer == nil { SettingsIcon.server }
-                else { TailnetMark().scaleEffect(0.8).settingsTile(.gray) }
-            } else {
-                Group {
-                    if server.peer == nil { Image(systemName: "server.rack") }
-                    else { TailnetMark() }
-                }
-                .foregroundStyle(app.theme.accent)
-                .frame(width: 24)
+            Group {
+                if server.peer == nil { Image(systemName: "server.rack") }
+                else { TailnetMark() }
             }
+            .foregroundStyle(app.theme.accent)
+            .frame(width: 24)
+            .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(server.label).foregroundStyle(.primary).lineLimit(1).truncationMode(.middle)
                 Text(server.details).font(.caption).foregroundStyle(.secondary)

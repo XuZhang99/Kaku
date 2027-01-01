@@ -1,8 +1,9 @@
 import SwiftUI
 
-// Keep the symbol decorative so VoiceOver reads each control's label and value once.
+// Match the terminal header's outline symbols and the sidebar's icon column.
 enum SettingsIcon: String, CaseIterable, View {
-    case themes = "paintpalette.fill"
+    case themes = "paintpalette"
+    case appIcon = "terminal"
     case systemAppearance = "circle.lefthalf.filled"
     case font = "textformat"
     case fontSize = "textformat.size"
@@ -10,64 +11,44 @@ enum SettingsIcon: String, CaseIterable, View {
     case cursor = "character.cursor.ibeam"
     case scrollback = "clock.arrow.circlepath"
     case link = "link"
-    case copy = "doc.on.doc.fill"
-    case mouse = "computermouse.fill"
-    case keyboard = "keyboard.fill"
+    case copy = "doc.on.doc"
+    case mouse = "computermouse"
+    case keyboard = "keyboard"
     case pinch = "arrow.up.left.and.arrow.down.right"
     case swipe = "arrow.left.arrow.right"
     case haptics = "waveform"
-    case notifications = "bell.fill"
-    case settings = "gearshape.fill"
-    case ssh = "key.fill"
-    case autoConnect = "bolt.fill"
+    case notifications = "bell"
+    case settings = "gearshape"
+    case ssh = "key"
+    case autoConnect = "bolt"
     case reset = "arrow.counterclockwise"
-    case layout = "rectangle.3.group.fill"
+    case layout = "rectangle.3.group"
     case customize = "slider.horizontal.3"
-    case label = "tag.fill"
+    case label = "tag"
     case text = "text.alignleft"
     case snippet = "text.quote"
     case add = "plus"
     case retries = "arrow.triangle.2.circlepath"
     case server = "server.rack"
+    case device = "desktopcomputer"
     case connect = "power"
-    case signIn = "person.fill"
+    case signIn = "person"
     case disconnect = "xmark"
-    case warning = "exclamationmark.triangle.fill"
-    case upload = "arrow.up.doc.fill"
-    case folder = "folder.fill"
-    case container = "shippingbox.fill"
-    case favorite = "star.fill"
-
-    private var color: Color {
-        switch self {
-        case .themes, .copy, .layout, .container: return .purple
-        case .systemAppearance, .mouse, .keyboard, .settings, .server: return .gray
-        case .font, .fontSize, .link, .swipe, .text, .folder, .signIn: return .blue
-        case .spacing, .scrollback, .customize, .autoConnect, .snippet: return .indigo
-        case .cursor, .pinch, .retries, .upload: return .teal
-        case .haptics, .label: return .pink
-        case .notifications, .disconnect, .reset: return .red
-        case .ssh, .warning, .favorite: return .orange
-        case .add, .connect: return .green
-        }
-    }
+    case warning = "exclamationmark.triangle"
+    case upload = "arrow.up.doc"
+    case folder = "folder"
+    case container = "shippingbox"
+    case favorite = "star"
 
     var body: some View {
         Image(systemName: rawValue)
-            .resizable()
-            .scaledToFit()
+            .font(.body)
+            // Form labels otherwise enlarge the same glyph used in the header.
+            .imageScale(.medium)
             .symbolRenderingMode(.monochrome)
-            .fontWeight(.semibold)
-            .frame(width: 18, height: 17)
-            .settingsTile(color)
-    }
-}
-
-extension View {
-    func settingsTile(_ color: Color) -> some View {
-        foregroundStyle(.white)
-            .frame(width: 28, height: 28)
-            .background(color.gradient, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .symbolVariant(.none)
+            .foregroundStyle(.tint)
+            .frame(width: 24)
             .accessibilityHidden(true)
     }
 }

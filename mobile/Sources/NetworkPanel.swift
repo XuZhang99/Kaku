@@ -9,9 +9,12 @@ struct NetworkPanel: View {
         NavigationStack {
             List {
                 Section {
-                    HStack(spacing: 13) {
-                        TailnetMark().scaleEffect(0.8).settingsTile(.gray)
-                        Text("Kaku Mobile").fontWeight(.medium)
+                    HStack {
+                        Label {
+                            Text("Kaku Mobile").fontWeight(.medium)
+                        } icon: {
+                            TailnetStatusIcon().frame(width: 24)
+                        }
                         Spacer()
                         Text(label).foregroundStyle(app.status == "Running" ? app.theme.positive : Ink.secondary)
                             .font(.subheadline)
@@ -21,7 +24,11 @@ struct NetworkPanel: View {
                     } else if let url = app.login {
                         Link(destination: url) { Label("Sign in with Tailscale", setting: .signIn) }
                     } else if app.status != "Running" {
-                        HStack { ProgressView(); Text("Waiting for Tailscale").foregroundStyle(.secondary) }
+                        Label {
+                            Text("Waiting for Tailscale").foregroundStyle(.secondary)
+                        } icon: {
+                            ProgressView().frame(width: 24).accessibilityHidden(true)
+                        }
                     }
                 } footer: {
                     Text("Kaku joins your tailnet as a separate device. SSH connections to these devices and their saved entries use Kaku’s built-in network.")
@@ -32,11 +39,12 @@ struct NetworkPanel: View {
                         ForEach(app.peers) { peer in
                             Button { app.sheet = .ssh(peer) } label: {
                                 HStack {
-                                    Image(systemName: "desktopcomputer").font(.system(size: 14, weight: .medium)).settingsTile(.blue)
-                                    VStack(alignment: .leading) {
-                                        Text(peer.name).foregroundStyle(.primary)
-                                        Text(peer.ip).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
-                                    }
+                                    Label {
+                                        VStack(alignment: .leading) {
+                                            Text(peer.name).foregroundStyle(.primary)
+                                            Text(peer.ip).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
+                                        }
+                                    } icon: { SettingsIcon.device }
                                     Spacer()
                                     if peer.online {
                                         Text("Online").font(.caption).foregroundStyle(app.theme.positive)
@@ -53,6 +61,7 @@ struct NetworkPanel: View {
                         Button(role: .destructive) {
                             if app.usesTailnet { confirmStop = true } else { app.stopNode() }
                         } label: { Label("Disconnect", setting: .disconnect) }
+                        .tint(.red)
                         .disabled(app.status == "Stopping")
                     } footer: {
                         Text("Disconnecting keeps this device signed in. To revoke access, remove it from your Tailscale admin console.")

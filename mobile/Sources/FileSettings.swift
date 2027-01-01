@@ -34,7 +34,9 @@ struct FileSettings: View {
                             .onDelete { value.favorites.remove(atOffsets: $0) }
                     }.listRowBackground(app.theme.surface)
                 }
-                if let issue { Label(issue, setting: .warning).foregroundStyle(app.theme.caution) }
+                if let issue {
+                    Label(issue, setting: .warning).foregroundStyle(app.theme.caution).tint(app.theme.caution)
+                }
             }
             .navigationTitle("Folders & paths").navigationBarTitleDisplayMode(.inline)
             .textInputAutocapitalization(.never).autocorrectionDisabled()

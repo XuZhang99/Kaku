@@ -147,7 +147,7 @@ struct SettingsPanel: View {
                             Label {
                                 Text("Tailscale")
                             } icon: {
-                                TailnetMark().scaleEffect(0.8).settingsTile(.gray)
+                                TailnetStatusIcon().frame(width: 24)
                             }
                             Spacer()
                             Text(app.status).foregroundStyle(.secondary)
@@ -164,7 +164,7 @@ struct SettingsPanel: View {
                 Section {
                     Button(role: .destructive) { confirmReset = true } label: {
                         Label("Reset terminal settings", setting: .reset)
-                    }
+                    }.tint(.red)
                 } footer: {
                     Text("Kaku Mobile \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")")
                 }.listRowBackground(app.theme.surface)
@@ -301,13 +301,15 @@ private struct SSHPreferences: View {
                 ForEach(names, id: \.self) { name in
                     Button { remove = name } label: { Label(name, setting: .ssh) }
                 }
-                if let error { Label(error, setting: .warning).foregroundStyle(app.theme.caution) }
+                if let error {
+                    Label(error, setting: .warning).foregroundStyle(app.theme.caution).tint(app.theme.caution)
+                }
             }.listRowBackground(app.theme.surface)
             Section {
                 if app.saved.isEmpty { Label("No saved servers", setting: .server).foregroundStyle(.secondary) }
                 ForEach(app.saved) { item in
                     VStack(alignment: .leading, spacing: 8) {
-                        ServerLabel(server: item, inSettings: true)
+                        ServerLabel(server: item)
                         Text(item.pin).font(.caption.monospaced()).textSelection(.enabled)
                     }
                     .swipeActions(allowsFullSwipe: false) {

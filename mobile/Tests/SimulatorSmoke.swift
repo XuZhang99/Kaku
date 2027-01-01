@@ -100,8 +100,10 @@ extension Workspace {
             return
         }
         mark("Launch")
-        let missingSymbols = SettingsIcon.allCases.filter { UIImage(systemName: $0.rawValue) == nil }
-        guard missingSymbols.isEmpty else { mark("Settings icons failed " + String(describing: missingSymbols)); return }
+        let invalidSymbols = SettingsIcon.allCases.filter {
+            $0.rawValue.hasSuffix(".fill") || UIImage(systemName: $0.rawValue) == nil
+        }
+        guard invalidSymbols.isEmpty else { mark("Settings icons failed " + String(describing: invalidSymbols)); return }
         await pause(900)
         guard status == "Off", autoConnectTailscale, login == nil else { mark("Fresh launch failed"); return }
         guard theme.name == "Kaku Dark", Theme.catalog.count == 1005,
@@ -214,6 +216,13 @@ extension Workspace {
         }
         mark("SSH password sign-in, opt-out and rejected login OK")
         sheet = .network
+        await shot("TailscaleOff")
+        // Preview sign-in without opening a browser or joining an external tailnet.
+        status = "NeedsLogin"
+        login = URL(string: "https://example.invalid/sign-in")
+        await shot("TailscaleLogin")
+        login = nil
+        status = "Off"
         startNode()
         guard await waitFor({ self.peers.contains { $0.ip == address } }),
               let peer = peers.first(where: { $0.ip == address }) else { mark("Peer missing " + status);return }

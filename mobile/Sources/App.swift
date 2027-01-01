@@ -29,6 +29,26 @@ struct TailnetMark: View {
     }
 }
 
+struct TailnetStatusIcon: View {
+    @EnvironmentObject private var app: Workspace
+
+    var body: some View {
+        let connected = app.status == "Running"
+        return TailnetMark()
+            .foregroundStyle(connected ? app.theme.positive : app.theme.accent)
+            .overlay(alignment: .bottomTrailing) {
+                if connected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(app.theme.positive)
+                        .background(Circle().fill(app.theme.surface).padding(-1))
+                        .offset(x: 4, y: 4)
+                }
+            }
+            .accessibilityHidden(true)
+    }
+}
+
 struct TerminalHome: View {
     @EnvironmentObject var app: Workspace
     @Environment(\.scenePhase) private var scenePhase
@@ -213,7 +233,7 @@ struct TerminalHome: View {
                 Image(systemName: "paintpalette").foregroundStyle(app.theme.accent).frame(width: 44, height: 46)
             }.accessibilityLabel("Themes")
             Button { app.show(.network) } label: {
-                networkIcon.frame(width: 44, height: 46).contentShape(Rectangle())
+                TailnetStatusIcon().frame(width: 44, height: 46).contentShape(Rectangle())
             }
             .accessibilityLabel("Tailscale")
             .accessibilityValue(networkAccessibilityValue)
@@ -251,7 +271,7 @@ struct TerminalHome: View {
                 row("Find", icon: "magnifyingglass") { app.beginSearch() }
                     .accessibilityIdentifier("sidebar.find")
                 Button { app.show(.network) } label: {
-                    rowLabel("Tailscale", icon: networkIcon)
+                    rowLabel("Tailscale", icon: TailnetStatusIcon())
                 }
                 .accessibilityLabel("Tailscale")
                 .accessibilityValue(networkAccessibilityValue)
@@ -267,22 +287,6 @@ struct TerminalHome: View {
                 }
             }.padding(18)
         }.background(app.theme.surface.ignoresSafeArea()).foregroundStyle(.primary)
-    }
-
-    private var networkIcon: some View {
-        let connected = app.status == "Running"
-        return TailnetMark()
-            .foregroundStyle(connected ? app.theme.positive : app.theme.accent)
-            .overlay(alignment: .bottomTrailing) {
-                if connected {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(app.theme.positive)
-                        .background(Circle().fill(app.theme.surface).padding(-1))
-                        .offset(x: 4, y: 4)
-                }
-            }
-            .accessibilityHidden(true)
     }
 
     private var networkAccessibilityValue: String {

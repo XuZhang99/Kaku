@@ -41,11 +41,7 @@ struct AppIconLink: View {
             AppIconPicker(current: $current)
         } label: {
             HStack {
-                Label {
-                    Text("App Icon")
-                } icon: {
-                    current.image().frame(width: 28, height: 28).accessibilityHidden(true)
-                }
+                Label("App Icon", setting: .appIcon)
                 Spacer()
                 Text(current.rawValue).foregroundStyle(.secondary)
             }
