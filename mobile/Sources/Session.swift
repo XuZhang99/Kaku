@@ -1,7 +1,7 @@
 import SwiftUI
 import SwiftTerm
 
-// Only explicitly bookmarked tmux destinations are serialized.
+// A user can save verified destinations in a bookmark or a named workspace.
 struct Destination: Codable, Identifiable {
     var id = UUID().uuidString
     var host: String
@@ -35,7 +35,7 @@ struct Destination: Codable, Identifiable {
 
 @Observable final class RemoteTab: Identifiable {
     enum Phase: String {
-        case connecting = "Connecting", verify = "Verify host", authenticating = "Signing in"
+        case locked = "Sign in", connecting = "Connecting", verify = "Verify host", authenticating = "Signing in"
         case connected = "Connected", closed = "Disconnected", waiting = "Retrying", restoring = "Reconnecting"
     }
     let id = UUID().uuidString
@@ -54,6 +54,10 @@ struct Destination: Codable, Identifiable {
     var retry: Task<Void, Never>?
     var agent = AgentInput.codex
     var draft = ""
+    var project = SessionProject()
+    var keyAlias: String?
+    var restoredID: String?
+    var quickLogin = false
 
     init(_ destination: Destination, remember: Bool, theme: Theme) {
         terminal = theme.terminal()
@@ -62,7 +66,7 @@ struct Destination: Codable, Identifiable {
     }
 }
 
-enum AgentInput: String, CaseIterable {
+enum AgentInput: String, CaseIterable, Codable {
     case codex = "Codex", claude = "Claude Code"
     var commands: [String] {
         self == .codex ? ["codex", "codex resume", "codex resume --last"] :

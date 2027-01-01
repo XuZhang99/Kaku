@@ -5,6 +5,11 @@ enum TerminalCommand: String, CaseIterable, Identifiable {
     case search = "Find in terminal"
     case newSession = "New SSH session"
     case agents = "Agent tools"
+    case workspaces = "Workspaces"
+    case right = "Split right"
+    case below = "Split below"
+    case zoom = "Toggle pane zoom"
+    case focusPane = "Next pane"
     case network = "Tailscale"
     case themes = "Themes"
     case settings = "Settings"
@@ -24,6 +29,11 @@ enum TerminalCommand: String, CaseIterable, Identifiable {
         case .search: return "magnifyingglass"
         case .newSession: return "plus"
         case .agents, .compose: return "text.bubble"
+        case .workspaces: return "square.grid.2x2"
+        case .right: return SplitAxis.right.symbol
+        case .below: return SplitAxis.below.symbol
+        case .zoom: return "arrow.up.left.and.arrow.down.right"
+        case .focusPane: return "rectangle.2.swap"
         case .network: return "network"
         case .themes: return "paintpalette"
         case .settings: return "gearshape"
@@ -39,6 +49,9 @@ enum TerminalCommand: String, CaseIterable, Identifiable {
     }
     var shortcut: String? {
         switch self {
+        case .right, .below: return "d"
+        case .zoom: return "\r"
+        case .focusPane: return "`"
         case .search: return "f"
         case .newSession: return "t"
         case .agents: return "j"
@@ -54,10 +67,12 @@ enum TerminalCommand: String, CaseIterable, Identifiable {
         default: return nil
         }
     }
-    var shift: Bool { [.palette, .previous, .next].contains(self) }
+    var shift: Bool { [.palette, .previous, .next, .below, .zoom].contains(self) }
 
     func enabled(in app: Workspace) -> Bool {
         switch self {
+        case .right, .below: return app.panes.ids.count < PaneTree.maximumPanes
+        case .zoom, .focusPane: return app.hasPanes
         case .agents, .close: return app.active != nil
         case .compose: return app.active != nil && app.selectionActive
         case .previous, .next: return !app.sessions.isEmpty
@@ -69,6 +84,13 @@ enum TerminalCommand: String, CaseIterable, Identifiable {
         guard enabled(in: app) else { return }
         if case .palette = app.sheet { app.sheet = nil }
         switch self {
+        case .right: app.show(.split(.right))
+        case .below: app.show(.split(.below))
+        case .zoom: app.toggleZoom(app.focusedID)
+        case .focusPane:
+            let ids = app.panes.ids
+            if let i = ids.firstIndex(of: app.focusedID) { app.focusPane(ids[(i + 1) % ids.count]) }
+        case .workspaces: app.show(.spaces)
         case .search: app.beginSearch()
         case .newSession: app.show(.ssh(nil))
         case .agents: if let tab = app.active { app.show(.agents(tab)) }
@@ -106,7 +128,7 @@ struct CommandPalette: View {
                                 Text(cmd.rawValue).foregroundStyle(.primary)
                                 Spacer()
                                 if let key = cmd.shortcut {
-                                    Text((cmd.shift ? "⇧⌘" : "⌘") + key.uppercased()).font(.caption.monospaced()).foregroundStyle(.secondary)
+                                    Text((cmd.shift ? "⇧⌘" : "⌘") + (key == "\r" ? "↩" : key.uppercased())).font(.caption.monospaced()).foregroundStyle(.secondary)
                                 }
                             }.contentShape(Rectangle())
                         }.buttonStyle(.plain)

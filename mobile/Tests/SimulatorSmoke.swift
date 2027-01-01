@@ -38,7 +38,8 @@ extension Workspace {
             await pause(750)
             guard theme.name == "Tokyo Night", appearance.favorites.contains("Kaku Light"),
                   appearance.light == "Kaku Light", matchesTheme(console),
-                  settings.layout == .custom, settings.custom.first == "^R", settings.snippets.first?.text == "echo test"
+                  settings.layout == .custom, settings.custom.first == "^R", settings.snippets.first?.text == "echo test",
+                  spaces.count == 1, spaces[0].members.count == 2, spaces[0].panes.ids.count == 2
             else { mark("Restored appearance failed " + theme.name); return }
             mark("RESTORED")
             return
@@ -199,6 +200,38 @@ extension Workspace {
         sheet = nil
         select(second)
         await shot("Connected")
+        second.project = .init(folder: "~/My App's Files", command: "git status")
+        guard second.project.changeDirectory == "cd -- \"$HOME\"/'My App'\\''s Files'" else { mark("Shell quoting failed");return }
+        split(.right, with: first.id)
+        panes = panes.resized(1, fraction: 0.45)
+        await shot("Split")
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            guard first.terminal.window != nil, second.terminal.window != nil,
+                  first.terminal.bounds.width > second.terminal.bounds.width else { mark("Pane layout failed");return }
+        }
+        guard active === first, panes.ids == [second.id, first.id],
+              !insert("not focused", into: second) else { mark("Pane focus failed");return }
+        let snapshot = snapshot("Development", includeHidden: true)
+        do {
+            let data = String(decoding: try JSONEncoder().encode(snapshot), as: UTF8.self)
+            guard snapshot.isValid, !data.contains("disposable-fixture-only"), !data.contains(first.draft),
+                  !data.contains("PRIVATE KEY"), !data.contains("RESUME-PID") else { mark("Workspace privacy failed");return }
+            try updateSpaces([snapshot])
+        } catch { mark("Workspace write failed");return }
+        sheet = .spaces
+        await shot("Workspaces")
+        sheet = nil
+        toggleZoom(second.id)
+        guard active === second && maximized else { mark("Pane zoom failed");return }
+        removePane(first.id)
+        split(.below, with: first.id)
+        await shot("Stacked")
+        guard first.terminal.window != nil, second.terminal.window != nil else { mark("Stack layout failed");return }
+        guard let space = SavedSpace.load().first, space.panes == snapshot.panes else { mark("Layout persistence failed");return }
+        restore(space, signIn: true)
+        guard active === first, sessions.count == 2, panes == snapshot.panes, !maximized,
+              first.attempt == firstID, second.attempt == secondID else { mark("Layout reuse failed");return }
+        select(second)
         stopNode()
         guard sessions.count == 1, active === second, second.phase == .connected else { mark("Stop isolation failed"); return }
         close(second)
@@ -209,6 +242,17 @@ extension Workspace {
         }
         guard matchesTheme(last.terminal) else { mark("New tab colors failed"); return }
         close(last)
+        restore(space, signIn: true)
+        guard sessions.count == 2, sessions.allSatisfy({ $0.phase == .locked }),
+              let dormant = sessions.first(where: { $0.destination.tmux == "project" }),
+              dormant.project == second.project, panes.ids.contains(dormant.id) else { mark("Restore login failed");return }
+        connect(destination, key: identity, passphrase: "disposable-fixture-only", attach: true, existing: dormant)
+        guard active === dormant, sessions.count == 2,
+              await waitFor({ screen(dormant.terminal).contains("RESUME-PID-\(pid)") }) else {
+            mark("Workspace reattach failed " + dormant.message);return
+        }
+        for tab in sessions { close(tab) }
+        guard panes == .leaf(PaneTree.localID), sessions.isEmpty else { mark("Pane cleanup failed");return }
         forget(destination)
         guard Destination.load().isEmpty else { mark("Forget failed"); return }
         mark("PASS")

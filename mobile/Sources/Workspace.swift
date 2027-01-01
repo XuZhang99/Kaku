@@ -30,8 +30,14 @@ struct TerminalSurface: UIViewRepresentable {
 final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
     enum Screen: Identifiable {
         case network, themes, settings, palette, reference(TerminalReference), ssh(Peer?, Destination? = nil), agents(RemoteTab)
+        case spaces, split(SplitAxis), splitSSH(SplitAxis, Peer?, Destination? = nil), authenticate(RemoteTab), project(RemoteTab)
         var id: String {
             switch self {
+            case .spaces: return "spaces"
+            case .split(let axis): return axis.rawValue
+            case .splitSSH(let axis, let peer, let saved): return axis.rawValue + (saved?.id ?? peer?.ip ?? "ssh")
+            case .authenticate(let tab): return "login-" + tab.id
+            case .project(let tab): return "project-" + tab.id
             case .network: return "network"
             case .themes: return "themes"
             case .settings: return "settings"
@@ -42,6 +48,9 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
             }
         }
     }
+    @Published var panes: PaneTree = .leaf(PaneTree.localID)
+    @Published var maximized = false
+    @Published var spaces = SavedSpace.load()
     @Published var sheet: Screen?
     @Published var closing: RemoteTab?
     @Published var selectionActive = false
@@ -146,6 +155,11 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
     }
 
     func select(_ tab: RemoteTab?) {
+        guard tab == nil || sessions.contains(where: { $0 === tab }) else { return }
+        let target = tab?.id ?? PaneTree.localID
+        if !panes.ids.contains(target) {
+            panes = panes.replacing(focusedID, by: .leaf(target))
+        }
         guard tab !== active else { return }
         _ = terminal.resignFirstResponder()
         control = false
@@ -161,7 +175,8 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
         command("close", tab: tab)
         tab.terminal.terminalDelegate = nil
         sessions.remove(at: index)
-        if active === tab { select(sessions.isEmpty ? nil : sessions[min(index, sessions.count - 1)]) }
+        if hasPanes, panes.ids.contains(tab.id) { removePane(tab.id) }
+        else if active === tab { select(sessions.isEmpty ? nil : sessions[min(index, sessions.count - 1)]) }
     }
 
     func forget(_ destination: Destination) {
@@ -175,13 +190,33 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
         } catch { bookmarkError = true }
     }
 
-    func connect(_ destination: Destination, password: String = "", key: Data? = nil,
-                 passphrase: String = "", attach: Bool = false, remember: Bool = false) {
+    func addTab(_ destination: Destination, remember: Bool = false) -> RemoteTab {
         let tab = RemoteTab(destination, remember: remember, theme: theme)
         configure(tab.terminal)
         sessions.append(tab)
+        return tab
+    }
+
+    func connect(_ destination: Destination, password: String = "", key: Data? = nil,
+                 passphrase: String = "", attach: Bool = false, remember: Bool = false,
+                 keyAlias: String? = nil, splitAxis: SplitAxis? = nil, existing: RemoteTab? = nil) {
+        if let existing {
+            guard sessions.contains(where: { $0 === existing }), existing.phase == .locked || existing.phase == .closed,
+                  destination.sameTarget(as: existing.destination), existing.destination.pin == destination.pin else { return }
+        }
+        let tab = existing ?? addTab(destination, remember: remember)
         sheet = nil
-        select(tab)
+        if let axis = splitAxis, panes.ids.count < PaneTree.maximumPanes {
+            split(axis, with: tab.id)
+        } else { select(tab) }
+        authenticate(tab, password: password, key: key, passphrase: passphrase, keyAlias: keyAlias, attach: attach)
+    }
+
+    func authenticate(_ tab: RemoteTab, password: String = "", key: Data? = nil, passphrase: String = "",
+                      keyAlias: String? = nil, attach: Bool) {
+        tab.keyAlias = keyAlias
+        tab.quickLogin = password.isEmpty && passphrase.isEmpty && (key == nil || keyAlias != nil)
+        let destination = tab.destination
         var body: [String: Any] = ["Host": destination.host, "User": destination.user, "Port": destination.port,
                                   "Tail": destination.peer != nil, "Tmux": destination.tmux, "Pin": destination.pin,
                                   "Attach": attach]
@@ -203,7 +238,7 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
         tab.attempt = UUID().uuidString
         tab.message = ""
         var body = options ?? [:]
-        let dims = console.getTerminal().getDims()
+        let dims = tab.terminal.getTerminal().getDims()
         body["Cols"] = dims.cols
         body["Rows"] = dims.rows
         command(options == nil ? "resume" : "open", body, tab: tab)
@@ -217,11 +252,13 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
     }
 
     func reconnect(_ tab: RemoteTab) {
-        guard tab.phase == .closed || tab.phase == .waiting,
+        guard tab.phase == .closed || tab.phase == .waiting || tab.phase == .locked,
               sessions.contains(where: { $0 === tab }) else { return }
         if tab.hasLogin {
             tab.failures = 0
             open(tab)
+        } else if !tab.destination.pin.isEmpty {
+            show(.authenticate(tab))
         } else {
             sheet = .ssh(tab.destination.peer, tab.destination)
             close(tab)

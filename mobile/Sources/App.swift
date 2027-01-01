@@ -46,11 +46,7 @@ struct TerminalHome: View {
                     Divider()
                     if app.searching { FindBar() }
                     if let tab = app.active, tab.phase != .connected { connectionStatus(tab) }
-                    TerminalSurface(terminal: app.terminal)
-                        .id(ObjectIdentifier(app.terminal))
-                        .allowsHitTesting(app.active == nil || app.active?.phase == .connected || app.active?.phase == .closed)
-                        .padding(.horizontal, 10).padding(.top, 5)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    PaneView()
                     Divider()
                     if app.selectionActive { SelectionBar() }
                     KeyRow().disabled(app.active != nil && app.active?.phase != .connected)
@@ -60,6 +56,11 @@ struct TerminalHome: View {
         .background(HardwareShortcuts())
         .sheet(item: $app.sheet) { screen in
             switch screen {
+            case .spaces: WorkspacePanel()
+            case .split(let axis): SplitPicker(axis: axis)
+            case .project(let tab): ProjectPanel(tab: tab)
+            case .authenticate(let tab): SSHForm(peer: tab.destination.peer, previous: tab.destination, login: tab)
+            case .splitSSH(let axis, let peer, let saved): SSHForm(peer: peer, previous: saved, splitAxis: axis)
             case .network: NetworkPanel()
             case .themes: ThemePanel()
             case .palette: CommandPalette()
@@ -101,12 +102,12 @@ struct TerminalHome: View {
                     Spacer()
                     Button("Trust this session") { app.verify(tab, allow: true) }.buttonStyle(.borderedProminent).foregroundStyle(app.theme.onAccent)
                 }
-            } else if tab.phase == .closed || tab.phase == .waiting {
+            } else if tab.phase == .closed || tab.phase == .waiting || tab.phase == .locked {
                 Text(tab.message).font(.subheadline)
                 HStack {
                     if tab.phase == .waiting { Text("Retry \(tab.failures + 1) of \(app.settings.retries)").font(.caption).foregroundStyle(.secondary) }
                     Spacer()
-                    Button(tab.hasLogin ? "Reconnect" : "Edit connection") { app.reconnect(tab) }.buttonStyle(.bordered)
+                    Button(tab.hasLogin ? "Reconnect" : tab.destination.pin.isEmpty ? "Edit connection" : "Sign in") { app.reconnect(tab) }.buttonStyle(.bordered)
                 }
             } else {
                 HStack { ProgressView(); Text(tab.phase.rawValue).font(.subheadline) }
@@ -115,6 +116,10 @@ struct TerminalHome: View {
     }
 
     @ViewBuilder private func actions(_ tab: RemoteTab) -> some View {
+        Button("Project shortcuts", systemImage: "folder.badge.gearshape") { app.show(.project(tab)) }
+        if tab.hasLogin && tab.phase == .closed {
+            Button("Sign in again", systemImage: "key") { app.show(.authenticate(tab)) }
+        }
         Button("Rename", systemImage: "pencil") { newName = tab.title; renaming = tab }
         Button("Close session", systemImage: "xmark", role: .destructive) { app.closing = tab }
     }
@@ -133,6 +138,22 @@ struct TerminalHome: View {
                         Button { app.select(tab) } label: {
                             Label("\(index + 1)  \(tab.title)", systemImage: tab === app.active ? "checkmark" : "desktopcomputer")
                             Text(tab.destination.label + " · " + tab.phase.rawValue)
+                        }
+                    }
+                }
+                Section("Layout") {
+                    Button("Workspaces", systemImage: "square.grid.2x2") { app.show(.spaces) }
+                    ForEach(SplitAxis.allCases, id: \.self) { axis in
+                        Button(axis.rawValue, systemImage: axis.symbol) { app.show(.split(axis)) }
+                            .disabled(app.panes.ids.count >= PaneTree.maximumPanes)
+                    }
+                    if app.hasPanes {
+                        Button(app.maximized ? "Restore panes" : "Maximize pane", systemImage: "arrow.up.left.and.arrow.down.right") {
+                            app.maximized.toggle()
+                        }
+                        Button("Single pane", systemImage: "rectangle") {
+                            app.panes = .leaf(app.focusedID)
+                            app.maximized = false
                         }
                     }
                 }
@@ -189,6 +210,7 @@ struct TerminalHome: View {
                 }
                 row("New SSH", icon: "plus") { app.show(.ssh(nil)) }
                 Divider().padding(.vertical, 4)
+                row("Workspaces", icon: "square.grid.2x2") { app.show(.spaces) }
                 row("Find", icon: "magnifyingglass") { app.beginSearch() }
                 row("Settings", icon: "gearshape") { app.show(.settings) }
                 Divider().padding(.vertical, 4)

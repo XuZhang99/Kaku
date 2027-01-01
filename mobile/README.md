@@ -1,4 +1,4 @@
-# Kaku Mobile 0.4
+# Kaku Mobile 0.5
 
 Native SwiftUI and UIKit terminal for iPhone and iPad, targeting iOS and iPadOS 17 or later on arm64. The app embeds SwiftTerm and a Go SSH client with an in-process Tailscale node. It runs independently of the macOS Kaku GUI.
 
@@ -47,6 +47,15 @@ For long-running work, install [tmux](https://man.openbsd.org/tmux) on the remot
 - Reconnection runs `tmux attach-session -t '=NAME'` with the exact name. It does not replay typed commands or create a replacement if the original session vanished. An explicit exit or a failed login does not trigger automatic retries. Use **Reconnect** when a network outage lasts longer. A regular shell reconnect opens a fresh shell.
 - For recovery after an app restart, turn on **Remember destination** before connecting. Tap **+ → Resume tmux**, select the saved target and authenticate again. For tailnet targets, start Tailscale first. Swipe a bookmark to forget it. The protected bookmark file contains the target, username, SSH port, route, tmux name and verified host fingerprint. It contains no passwords, keys, passphrases or transcripts.
 
+## Panes and workspaces
+
+Choose **Split right** (⌘D) or **Split below** (⇧⌘D) in the session menu. Pick a hidden tab or create an SSH session. Nest splits up to six panes. Tap an inactive pane to focus it, drag a divider to resize, double-tap the divider to center it, and double-tap a pane title or use **⇧⌘Return** to zoom. A narrow window shows only the focused pane with a switcher. Expanding the window restores the layout. Hiding a pane leaves its session running.
+
+Use **Project shortcuts** on a session to set a directory and an optional command. These are manual insertions. Open **Workspaces** in the session menu or iPad sidebar to save the layout, focus, labels, agent choice, shortcuts, verified destinations and references to named keys. You can include hidden tabs. Save under the same name and confirm to update. Swipe to remove a saved layout.
+
+- Opening a workspace reuses matching sessions and keeps unrelated tabs open. Missing ones ask for sign-in. **Connect when opening** opts into using remembered passwordless logins, unencrypted Keychain identities or in-memory credentials of existing tabs. An encrypted key still needs its passphrase after relaunch.
+- Start Tailscale before opening a workspace containing peers. A saved tmux target reattaches by exact name. A plain shell is new after a disconnect. No startup command, directory change or draft is replayed. Keep secrets out of shortcut fields.
+
 ## Codex and Claude Code
 
 Install and sign in to the CLI on the remote machine. In the SSH terminal, change to the desired project directory. Open **Agent** or press ⌘J. Choose a CLI and tap a shell command to insert it. Inspect the input and press **Return** yourself. Inside the running CLI use the slash-command section. CLI commands depend on the remote version.
@@ -66,6 +75,8 @@ Network/build.sh
 mkdir -p .build
 xcrun swiftc Sources/LocalShell.swift Tests/LocalShellTests.swift -o .build/local-tests
 .build/local-tests
+xcrun swiftc Sources/PaneTree.swift Tests/PaneTests.swift -o .build/pane-tests
+.build/pane-tests
 xcodebuild -project KakuMobile.xcodeproj -scheme KakuMobile -configuration Debug -destination 'generic/platform=iOS Simulator' ARCHS=arm64 -derivedDataPath .build/Simulator build
 xcodebuild -project KakuMobile.xcodeproj -scheme KakuMobile -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -derivedDataPath .build/Device build
 xcrun simctl list devices booted

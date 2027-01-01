@@ -6,6 +6,8 @@ struct SSHForm: View {
     @Environment(\.dismiss) private var dismiss
     let peer: Peer?
     let previous: Destination?
+    let splitAxis: SplitAxis?
+    let login: RemoteTab?
     @State private var host: String
     @State private var port: String
     @State private var user: String
@@ -24,7 +26,9 @@ struct SSHForm: View {
     @State private var tmux: String
     @State private var remember = false
 
-    init(peer: Peer?, previous: Destination?) {
+    init(peer: Peer?, previous: Destination?, splitAxis: SplitAxis? = nil, login: RemoteTab? = nil) {
+        self.splitAxis = splitAxis
+        self.login = login
         self.peer = peer
         self.previous = previous
         _host = State(initialValue: previous?.host ?? "")
@@ -34,7 +38,8 @@ struct SSHForm: View {
         _tmux = State(initialValue: previous?.tmux ?? "kaku")
     }
 
-    private var restoring: Bool { previous?.pin.isEmpty == false && previous?.tmux.isEmpty == false }
+    private var pinned: Bool { previous?.pin.isEmpty == false }
+    private var restoring: Bool { pinned && previous?.tmux.isEmpty == false }
     private var destination: String { peer?.ip ?? host.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var username: String { user.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var canConnect: Bool {
@@ -56,12 +61,12 @@ struct SSHForm: View {
                     HStack { Text("Port"); TextField("22", text: $port).keyboardType(.numberPad).multilineTextAlignment(.trailing) }
                     TextField("Username", text: $user)
                 } header: { Text(peer == nil ? "Direct SSH" : "SSH over Tailscale") } footer: {
-                    if peer == nil && !restoring {
+                    if peer == nil && !pinned && splitAxis == nil {
                         Button("Use a Tailscale device") { app.sheet = .network }
                     } else if let peer, !app.peers.contains(where: { $0.ip == peer.ip }) {
                         Text("Start Tailscale before resuming this device.")
                     }
-                }.disabled(restoring).listRowBackground(app.theme.surface)
+                }.disabled(pinned).listRowBackground(app.theme.surface)
                 Section {
                     Picker("Authentication", selection: $useKey) {
                         Text("Password").tag(false)
@@ -81,14 +86,15 @@ struct SSHForm: View {
                             Text("Use 1–64 letters or digits. Hyphens and underscores are allowed after the first character.")
                                 .font(.caption).foregroundStyle(app.theme.caution)
                         }
-                        if !restoring { Toggle("Remember destination", isOn: $remember) }
+                        if !pinned { Toggle("Remember destination", isOn: $remember) }
                     }
                 } footer: {
                     if restoring { Text("Reattach to this exact session using the saved host fingerprint.") }
+                    else if pinned { Text("Sign in again using the saved host fingerprint.") }
                     else if tmuxEnabled {
                         Text("Create or join this session on a server with tmux. Kaku retries dropped connections. Remembering saves the destination and verified host fingerprint only.")
                     }
-                }.disabled(restoring).listRowBackground(app.theme.surface)
+                }.disabled(pinned).listRowBackground(app.theme.surface)
                 if let peer, !app.peers.contains(where: { $0.ip == peer.ip }) {
                     Button("Open Tailscale") { app.sheet = .network }.listRowBackground(app.theme.surface)
                 }
@@ -97,12 +103,18 @@ struct SSHForm: View {
             .textInputAutocapitalization(.never).autocorrectionDisabled()
             .scrollContentBackground(.hidden)
             .background(app.theme.base)
-            .navigationTitle(restoring ? "Resume tmux" : "New SSH session").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(restoring ? "Resume tmux" : pinned ? "Sign in" : "New SSH session").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button(restoring ? "Resume" : "Connect", action: connect).disabled(!canConnect) }
             }
-            .onAppear { names = KeyStore.names() }
+            .onAppear {
+                names = KeyStore.names()
+                if let alias = login?.keyAlias, names.contains(alias), let bytes = try? KeyStore.fetch(alias) {
+                    useKey = true
+                    choose(bytes, name: alias, saved: true)
+                }
+            }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.item]) { result in
                 guard case .success(let url) = result else { return }
                 reading = true
@@ -132,7 +144,10 @@ struct SSHForm: View {
     private var bookmarks: some View {
         Section("Resume tmux") {
             ForEach(app.saved) { item in
-                Button { app.sheet = .ssh(item.peer, item) } label: {
+                Button {
+                    if let splitAxis { app.sheet = .splitSSH(splitAxis, item.peer, item) }
+                    else { app.sheet = .ssh(item.peer, item) }
+                } label: {
                     VStack(alignment: .leading, spacing: 3) {
                         Label(item.tmux, systemImage: "rectangle.on.rectangle")
                         Text(item.label + " · " + String(item.port) + (item.peer == nil ? "" : " · Tailscale"))
@@ -189,9 +204,10 @@ struct SSHForm: View {
     private func connect() {
         guard canConnect else { return }
         let target = Destination(host: destination, port: Int(port) ?? 22, user: username, peer: peer,
-                                 tmux: tmuxEnabled ? tmux : "", pin: restoring ? previous?.pin ?? "" : "")
+                                 tmux: tmuxEnabled ? tmux : "", pin: pinned ? previous?.pin ?? "" : "")
         app.connect(target, password: useKey ? "" : password, key: useKey ? key : nil,
-                    passphrase: passphrase, attach: restoring, remember: remember)
+                    passphrase: useKey ? passphrase : "", attach: restoring, remember: remember,
+                    keyAlias: useKey && stored ? keyName : nil, splitAxis: splitAxis, existing: login)
         password = ""
         key = nil
         passphrase = ""
