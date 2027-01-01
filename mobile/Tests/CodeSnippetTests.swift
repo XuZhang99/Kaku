@@ -3,7 +3,8 @@ import Foundation
 @main
 enum CodeSnippetTests {
     static func main() throws {
-        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        let directory = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+            .appending(path: "snippets-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = SnippetStore(directory: directory)
         let legacy = try JSONDecoder().decode([CodeSnippet].self, from:

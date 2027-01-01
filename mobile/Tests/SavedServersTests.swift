@@ -2,7 +2,8 @@ import Foundation
 
 @main enum SavedServersTests {
     static func main() throws {
-        let directory = URL.temporaryDirectory.appending(path: "kaku-servers-\(UUID().uuidString)")
+        let directory = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+            .appending(path: "servers-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = ServerStore(directory: directory)
         var items = try store.load()

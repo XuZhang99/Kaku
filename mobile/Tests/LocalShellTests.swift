@@ -4,7 +4,8 @@ import Foundation
 enum LocalShellTests {
     static func main() throws {
         let fm = FileManager.default
-        let sandbox = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let sandbox = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+            .appending(path: "shell-\(UUID().uuidString)")
         let dir = sandbox.appendingPathComponent("Docs")
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: sandbox) }
