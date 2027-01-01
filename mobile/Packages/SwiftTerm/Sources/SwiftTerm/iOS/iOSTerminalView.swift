@@ -66,11 +66,11 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         let bold: UIFont
         let italic: UIFont
         let boldItalic: UIFont
-        
+
         static var defaultFont: UIFont {
             UIFont.monospacedSystemFont (ofSize: 12, weight: .regular)
         }
-        
+
         public init(font baseFont: UIFont) {
             self.normal = baseFont
             if let boldDescriptor = baseFont.fontDescriptor.withSymbolicTraits ([.traitBold]) {
@@ -78,13 +78,13 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
             } else {
                 self.bold = baseFont
             }
-            
+
             if let italicDescriptor = baseFont.fontDescriptor.withSymbolicTraits ([.traitItalic]) {
                 self.italic = UIFont (descriptor: italicDescriptor, size: 0)
             } else {
                 self.italic = baseFont
             }
-            
+
             if let boldItalicDescriptor = baseFont.fontDescriptor.withSymbolicTraits ([.traitItalic, .traitBold]) {
                 self.boldItalic = UIFont (descriptor: boldItalicDescriptor, size: 0)
             } else {
@@ -97,27 +97,27 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
                 }
             }
         }
-        
+
         public init (normal: UIFont, bold: UIFont, italic: UIFont, boldItalic: UIFont) {
             self.normal = normal
             self.bold = bold
             self.italic = italic
             self.boldItalic = boldItalic
         }
-        
+
         // Expected by the shared rendering code
         func underlinePosition () -> CGFloat
         {
             return -1.2
         }
-        
+
         // Expected by the shared rendering code
         func underlineThickness () -> CGFloat
         {
             return 0.63
         }
     }
-    
+
     /**
      * The delegate that the TerminalView uses to interact with its hosting
      */
@@ -133,7 +133,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
     /// You can change this property at any time; the renderer picks up the
     /// new mode on the next frame.
     public var metalBufferingMode: MetalBufferingMode = .perRowPersistent
-    
+
     /**
      * If set, and the the client application has requested mouse events to be sent, this will
      * send the events.   If this value if false, then a secondary codepath is enabled that will
@@ -169,14 +169,14 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
     private var didFinishSetup = false
     var linkHighlightRange: [Terminal.LinkMatch.RowRange]?
     private var lastPointerLocation: CGPoint?
-    
+
     /**
      * If set, this turns Option-letter keystrokes into an escape + keystroke combination
      * which is convenient when you are an Emacs user for example.   But this means that
      * international input using the option key is not easy to enter.
      */
     public var optionAsMetaKey = true
-    
+
     /**
      * If set to true, this will call the TerminalViewDelegate's rangeChanged method
      * when there are changes that are being performed on the UI
@@ -242,7 +242,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
     private var progressBarView: TerminalProgressBarView?
     private var progressReportTimer: Timer?
     private var lastProgressValue: UInt8?
-    
+
     /// Tracks the selection state of the terminal, and can be used to set it
     /// programmatically (see `SelectionService`).
     public var selection: SelectionService!
@@ -261,10 +261,10 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
     var trueColors: [Attribute.Color:UIColor] = [:]
     var transparent = TTColor.transparent ()
     private var lastLayoutBounds: CGRect = .zero
-    
+
     // UITextInput support starts
     public lazy var tokenizer: UITextInputTokenizer = UITextInputStringTokenizer (textInput: self) // TerminalInputTokenizer()
-    
+
     // We use this as temporary storage for UITextInput, which we send to the terminal on demand
     var textInputStorage: String = ""
     var pendingAutoPeriodDeleteWasSpace: Bool = false
@@ -288,13 +288,13 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
 
     // Used for the keyboard long-press gesture that works as a cursor
     var lastFloatingCursorLocation: CGPoint?
-    
+
     var fontSet: FontSet
 
     /// Options used to create the `Terminal` that backs this view; set by `init(frame:font:options:)`,
     /// consumed by `setupOptions` when the view creates its terminal
     var startupOptions: TerminalOptions = TerminalOptions.default
-    
+
     /// The font to use to render the terminal, this attempts to derive the bold, italic and italic/bold variants from
     /// the original font, using the iOS UIFontDescriptor APIs.   For full control use the `setFonts(normal:bold:italic:boldItalic)`
     /// API instead
@@ -308,7 +308,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
             selectNone()
         }
     }
-    
+
     /// Sets the various fonts to be used by the terminal to render text, their size is ignored
     /// - Parameters:
     ///  - normal: The font used by default for most text
@@ -320,7 +320,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         resetFont ()
         selectNone ()
     }
-    
+
     public init(frame: CGRect, font: UIFont?) {
         self.fontSet = FontSet (font: font ?? FontSet.defaultFont)
         cellDimension = CellDimension(width: 1, height: 1)
@@ -346,7 +346,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         super.init (frame: frame)
         completeInit()
     }
-    
+
     public required init? (coder: NSCoder)
     {
         self.fontSet = FontSet (font: FontSet.defaultFont)
@@ -363,12 +363,12 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         accessibilityTextualContext = .sourceCode
         setup()
     }
-          
+
     func setup()
     {
         showsHorizontalScrollIndicator = true
         indicatorStyle = .white
-        
+
         setupKeyboardButtonColors()
         setupDisplayUpdates ();
         setupOptions ()
@@ -477,7 +477,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
     func setupDisplayUpdates ()
     {
         link = CADisplayLink(target: self, selector: #selector(step))
-            
+
         link.add(to: .current, forMode: .default)
         suspendDisplayUpdates()
     }
@@ -543,7 +543,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         progressBarView?.apply(state: report.state, progress: resolvedProgress)
         resetProgressReportTimer()
     }
-    
+
     @objc
     func step(displaylink: CADisplayLink) {
         updateDisplay()
@@ -553,17 +553,17 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
     {
         link.isPaused = false
     }
-    
+
     func suspendDisplayUpdates()
     {
         link.isPaused = true
     }
-    
+
     public func updateUiClosed() {
         self.link.invalidate()
         stopTextBlinking()
     }
-    
+
     @objc open override func paste (_ sender: Any?) {
         disableSelectionPanGesture()
         if let start = UIPasteboard.general.string {
@@ -583,12 +583,12 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         selection.selectNone()
         disableSelectionPanGesture()
     }
-        
+
     @objc open override func selectAll(_ sender: Any?) {
         selection.selectAll()
         enableSelectionPanGesture()
     }
-    
+
     /// Invoked when the user has long-pressed and then clicked "Select"
     @objc public override func select (_ sender: Any?)  {
         if let loc = lastLongSelect {
@@ -598,11 +598,11 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
             DispatchQueue.main.async {
                 self.showContextMenu(forRegion:  self.makeContextMenuRegionForSelection(), pos: loc)
             }
-            
+
         }
         lastLongSelect = nil
     }
-    
+
     @objc func resetCmd(_ sender: Any?) {
         terminal.cmdReset()
         selection.selectNone()
@@ -631,7 +631,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
             return false
         }
     }
-    
+
     /// Shows the context menu for the terminal, the arguments play a key role:
     /// - Parameters:
     ///  - region: This is the location that we want to avoid having the menu being shown
@@ -639,53 +639,53 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
     ///  to auto-select a word
     func showContextMenu (forRegion: CGRect, pos: Position) {
         var items: [UIMenuItem] = []
-        
+
         lastLongSelect = pos
         lastLongSelectRegion = forRegion
 
         //GAR: Declutter context menu
         //items.append (UIMenuItem(title: "Reset", action: #selector(resetCmd)))
-        
+
         // Configure the shared menu controller
         let menuController = UIMenuController.shared
         menuController.menuItems = items
-        
+
         // Set the location of the menu in the view.
         //let menuLocation = CGRect (origin: at, size: CGSize (width: cellDimension.width, height: cellDimension.height))
         menuController.showMenu(from: self, rect: forRegion)
     }
-    
+
     // This is a position relative to the buffer
     var lastLongSelect: Position?
     var lastLongSelectRegion = CGRect.zero
-    
+
     /// Creates a region suitable to be passed to the showContextMenu that wants a
     /// region for the menu to avoid.
     func makeContextMenuRegionForTap (point: CGPoint) -> CGRect {
         CGRect (origin: point, size: CGSize (width: cellDimension.width, height: cellDimension.height))
     }
-                    
+
     func makeContextMenuRegionForSelection () -> CGRect {
         let width = selection.isMultiLine ? frame.width : CGFloat(selection.end.col-selection.start.col)*cellDimension.width
-        
+
         return CGRect (x: CGFloat (selection.start.col)*cellDimension.width,
                        y: CGFloat (selection.start.row)*cellDimension.height,
                        width: width,
                        height: CGFloat (selection.end.row-selection.start.row+1)*cellDimension.height)
     }
-    
+
     @objc func longPress (_ gestureRecognizer: UILongPressGestureRecognizer)
     {
          if gestureRecognizer.state == .began {
              let _ = self.becomeFirstResponder()
              let tapLocation = gestureRecognizer.location(in: gestureRecognizer.view)
              let tapRegion = makeContextMenuRegionForTap (point: tapLocation)
-             
+
              showContextMenu (forRegion: tapRegion,
                               pos: calculateTapHit (gesture: gestureRecognizer).grid)
           }
     }
-    
+
     /// This controls whether the backspace should send ^? or ^H, the default is ^?
     public var backspaceSendsControlH: Bool = false
 
@@ -722,7 +722,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
     func calculateTapHit (point: CGPoint) -> (grid: Position, pixels: Position)
     {
         func toInt (_ p: CGPoint) -> Position {
-            
+
             let x = min (max (p.x, 0), bounds.width)
             let y = min (max (p.y, 0), bounds.height)
             return Position (col: Int (x), row: Int (y))
@@ -761,7 +761,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         controlModifier = false
         return encodedFlags
     }
-    
+
     func sharedMouseEvent (gestureRecognizer: UIGestureRecognizer, release: Bool)
     {
         let hit = calculateTapHit(gesture: gestureRecognizer)
@@ -769,7 +769,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
             terminal.sendEvent(buttonFlags: encodeFlags (release: release), x: grid.col, y: grid.row, pixelX: hit.pixels.col, pixelY: hit.pixels.row)
         }
     }
-    
+
     // Returns the offsets into getTerminal().buffer.lines for the first visible and last visible lines
     func getVisibleLineRange () -> ClosedRange<Int> {
         let topVisibleLine = contentOffset.y/cellDimension.height
@@ -777,14 +777,14 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
 
         return Int(topVisibleLine)...Int(bottomVisibleLine)
     }
-    
+
     public func repositionVisibleFrame () {
         let topVisibleLine = contentOffset.y/cellDimension.height
         let bottomVisibleLine = (topVisibleLine+frame.height/cellDimension.height)-1
         let lines = self.terminal.displayBuffer.lines.count
         contentOffset.y = max(0, CGFloat(lines) - bottomVisibleLine) * cellDimension.height
     }
-    
+
     /// Returns true when the user is holding Shift on an attached hardware keyboard
     /// and the running application has not opted in to capturing shift via XTSHIFTESCAPE.
     /// In that case the gesture should fall through to local selection handling instead
@@ -870,7 +870,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
             let _ = becomeFirstResponder ()
         }
     }
-    
+
     @objc func doubleTap (_ gestureRecognizer: UITapGestureRecognizer)
     {
         guard gestureRecognizer.view != nil else { return }
@@ -881,7 +881,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
 
         if allowMouseReporting && !shiftBypassesMouseReporting(for: gestureRecognizer) && terminal.mouseMode.sendButtonPress() {
             sharedMouseEvent(gestureRecognizer: gestureRecognizer, release: false)
-            
+
             if terminal.mouseMode.sendButtonRelease() {
                 sharedMouseEvent(gestureRecognizer: gestureRecognizer, release: true)
             }
@@ -919,7 +919,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
             queuePendingDisplay()
         }
     }
-    
+
     var directionView: UIView?
     var directionCount: Int = 0
     var lastCursorImage: String? = nil
@@ -939,7 +939,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         let dv = directionView!
         dv.backgroundColor = UIColor.gray
         dv.alpha = 0.5
-        
+
         directionCount += 1
         DispatchQueue.main.asyncAfter (deadline: .now() + timeout) {
             self.directionCount -= 1
@@ -956,7 +956,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         }
         return dv
     }
-    
+
     func sendKey (deltaCol: Int, deltaRow: Int) {
         if deltaCol == 0 && deltaRow == 0 { return }
         let host = createDirectionView()
@@ -997,7 +997,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         imgView.bottomAnchor.constraint(equalTo: host.bottomAnchor, constant: 0).isActive = true
         imgView.tintColor = .white
     }
-    
+
     @objc func panMouseHandler (_ gestureRecognizer: UIPanGestureRecognizer){
         guard gestureRecognizer.view != nil else { return }
         if allowMouseReporting && !shiftBypassesMouseReporting(for: gestureRecognizer) && terminal.mouseMode != .off {
@@ -1023,7 +1023,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
             }
         }
     }
-   
+
     @MainActor
     func startSelectionTimer (_ callback: @MainActor @escaping ()->()) {
         panTask = Task {
@@ -1033,21 +1033,21 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
             }
         }
     }
-    
+
     func stopSelectionTimer () {
         panTask?.cancel()
         panTask = nil
     }
-    
+
     // The start of the pan operation, for the case where we are not sending the input to the client
     var panStart: Position?
     var panTask: Task<(),Never>?
-    
+
     @objc func panSelectionHandler (_ gestureRecognizer: UIPanGestureRecognizer) {
         func near (_ pos1: Position, _ pos2: Position) -> Bool {
             return abs (pos1.col-pos2.col) < 3 && abs (pos1.row-pos2.row) < 2
         }
-        
+
         switch gestureRecognizer.state {
         case .began:
             let hit = calculateTapHit(gesture: gestureRecognizer).grid
@@ -1089,7 +1089,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
                         scrollDown (lines: deltaRow)
                     } else {
                         let deltaCol = ps.col - hit.col
-                        
+
                         sendKey (deltaCol: deltaCol, deltaRow: deltaRow)
                     }
                 }
@@ -1107,7 +1107,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
             break
         }
     }
-    
+
     var panMouseGesture: UIPanGestureRecognizer?
     func enableMousePanGesture () {
         guard panMouseGesture == nil else {
@@ -1117,7 +1117,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         addGestureRecognizer(gesture)
         panMouseGesture = gesture
     }
-    
+
     func disableMousePanGesture () {
         guard let gesture = panMouseGesture else {
             return
@@ -1125,7 +1125,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         removeGestureRecognizer(gesture)
         panMouseGesture = nil
     }
-    
+
     var panSelectionGesture: UIPanGestureRecognizer?
     func enableSelectionPanGesture () {
         guard panSelectionGesture == nil else {
@@ -1135,7 +1135,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         addGestureRecognizer(gesture)
         self.panSelectionGesture = gesture
     }
-    
+
     func disableSelectionPanGesture() {
         guard let gesture = panSelectionGesture else {
             return
@@ -1143,16 +1143,16 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         removeGestureRecognizer(gesture)
         panSelectionGesture = nil
     }
-    
+
     func setupGestures ()
     {
         let longPress = UILongPressGestureRecognizer (target: self, action: #selector(longPress(_:)))
         longPress.minimumPressDuration = 0.7
         addGestureRecognizer(longPress)
-        
+
         let singleTap = UITapGestureRecognizer (target: self, action: #selector(singleTap(_:)))
         addGestureRecognizer(singleTap)
-        
+
         let doubleTap = UITapGestureRecognizer (target: self, action: #selector(doubleTap(_:)))
         doubleTap.numberOfTapsRequired = 2
         addGestureRecognizer(doubleTap)
@@ -1254,10 +1254,10 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
             queuePendingDisplay()
         }
     }
-    
+
     var _inputAccessory: UIView?
     var _inputView: UIView?
-    
+
     ///
     /// You can set this property to a UIView to be your input accessory, by default
     /// this is an instance of `TerminalAccessory`
@@ -1307,10 +1307,10 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         #endif
         ta.sizeToFit()
         inputAccessoryView = ta
-        
+
         //inputAccessoryView?.autAoresizingMask = .flexibleHeight
     }
-    
+
     func setupOptions ()
     {
         setupOptions(width: bounds.width, height: bounds.height)
@@ -1327,7 +1327,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         // transparent compositing behave as intended.
         isOpaque = false
     }
-    
+
     var _nativeFg, _nativeBg: TTColor!
     var settingFg = false, settingBg = false
     /**
@@ -1345,7 +1345,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
             settingFg = false
         }
     }
-    
+
     /**
      * This will set the native foreground color to the specified native color (UIColor or NSColor)
      * and will have this reflected into the underlying's terminal `foregroundColor` and
@@ -1371,7 +1371,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
             caretView?.caretColor = newValue
         }
     }
-    
+
     /// Controls the color for the text in the caret when using a block cursor, if not set
     /// the cursor will render with the foreground color
     public var caretTextColor: UIColor? {
@@ -1381,7 +1381,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
             caretView?.caretTextColor = newValue
         }
     }
-    
+
     /// Controls weather to use high ansi colors, if false terminal will use bold text instead of high ansi colors
     public var useBrightColors: Bool = true
 
@@ -1435,7 +1435,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
             queuePendingDisplay()
         }
     }
-    
+
     var _selectionHandleColor: UIColor = UIColor.systemBlue
     /// The color used to render the selection handles
     public var selectionHandleColor: UIColor {
@@ -1501,16 +1501,16 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
     var lineAscent: CGFloat = 0
     var lineDescent: CGFloat = 0
     var lineLeading: CGFloat = 0
-    
+
     open func bufferActivated(source: Terminal) {
         resetManualScrollTracking()
         updateScroller ()
     }
-    
+
     open func send(source: Terminal, data: ArraySlice<UInt8>) {
         terminalDelegate?.send (source: self, data: data)
     }
-    
+
     /**
      * Given the current set of columns and rows returns a frame that would host this control.
      */
@@ -1518,20 +1518,20 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
     {
         return CGRect (x: 0, y: 0, width: cellDimension.width * CGFloat(terminal.cols), height: cellDimension.height * CGFloat(terminal.rows))
     }
-    
+
     func getImageScale () -> CGFloat {
         self.window?.contentScaleFactor ?? 1
     }
-    
+
     func getEffectiveWidth (size: CGSize) -> CGFloat
     {
         return size.width
     }
-    
+
     func updateDebugDisplay ()
     {
     }
-    
+
     func scale (image: UIImage, size: CGSize) -> UIImage {
         guard image.size.width.isFinite, image.size.height.isFinite,
               image.size.width > 0, image.size.height > 0,
@@ -1542,12 +1542,12 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         }
         UIGraphicsBeginImageContext(size)
         defer { UIGraphicsEndImageContext() }
-        
+
         let srcRatio = image.size.height/image.size.width
         let scaledRatio = size.width/size.height
-        
+
         let dstRect: CGRect
-        
+
         if srcRatio < scaledRatio {
             let nw = (size.height * image.size.width) / image.size.height
             dstRect = CGRect (x: (size.width-nw)/2, y: 0, width: nw, height: size.height)
@@ -1556,10 +1556,10 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
             dstRect = CGRect (x: 0, y: (size.height-nh)/2, width: size.width, height: nh)
         }
         image.draw (in: dstRect)
-        
+
         return UIGraphicsGetImageFromCurrentImageContext() ?? image
     }
-    
+
     func drawImageInStripe (image: TTImage, srcY: CGFloat, width: CGFloat, srcHeight: CGFloat, dstHeight: CGFloat, size: CGSize) -> TTImage? {
         guard image.size.width.isFinite, image.size.height.isFinite,
               image.size.width > 0, image.size.height > 0,
@@ -1583,9 +1583,9 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
             return nil
         }
         let uicrop = UIImage (cgImage: cropCG)
-        
+
         let destRect = CGRect(x: 0, y: 0, width: width, height: dstHeight)
-        
+
         UIGraphicsBeginImageContextWithOptions(size, false, 0.0)
         defer { UIGraphicsEndImageContext() }
         guard let ctx = UIGraphicsGetCurrentContext() else {
@@ -1595,7 +1595,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         ctx.scaleBy(x: 1, y: -1)
 
         uicrop.draw(in: destRect)
-        
+
         return UIGraphicsGetImageFromCurrentImageContext()
     }
 
@@ -1604,7 +1604,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         updateScroller()
         terminalDelegate?.scrolled(source: self, position: scrollPosition)
     }
-    
+
     open func linefeed(source: Terminal) {
         // Preserve manual selection while output is streaming when mouse reporting is disabled.
         if allowMouseReporting {
@@ -1612,7 +1612,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
             disableSelectionPanGesture()
         }
     }
-    
+
     func updateScroller ()
     {
         let displayBuffer = terminal.displayBuffer
@@ -1661,7 +1661,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         return firstRow...lastRow
     }
 #endif
-    
+
     var userScrolling = false
     private var updatingContentOffsetFromTerminal = false
     private var manualScrollOffsetWithinRow: CGFloat = 0
@@ -1787,7 +1787,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         UIScreen.main.scale
         #endif
     }
-    
+
     override public func draw (_ dirtyRect: CGRect) {
 #if canImport(MetalKit)
         if useMetalRenderer {
@@ -1878,20 +1878,20 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
     }
 
     // iOS Keyboard input
-    
+
     // UITextInputTraits
     public var keyboardType: UIKeyboardType {
         get {
             .`default`
         }
     }
-    
+
     public var keyboardAppearance: UIKeyboardAppearance = .`default`
     public var returnKeyType: UIReturnKeyType = .`default`
-    
+
     // This is wrong, but I can not find another good one
     public var textContentType: UITextContentType! = .none
-    
+
     public var isSecureTextEntry: Bool = false
     public var enablesReturnKeyAutomatically: Bool = false
     public var autocapitalizationType: UITextAutocapitalizationType = .none
@@ -1900,15 +1900,15 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
     public var smartQuotesType: UITextSmartQuotesType = .no
     public var smartDashesType: UITextSmartDashesType = .no
     public var smartInsertDeleteType: UITextSmartInsertDeleteType = .no
-    
+
     open override var canBecomeFirstResponder: Bool {
         true
     }
-    
+
     open override var canBecomeFocused: Bool {
         true
     }
-    
+
     public var hasText: Bool {
         return !textInputStorage.isEmpty
     }
@@ -2562,7 +2562,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
             updateScroller()
         }
     }
-    
+
     open func deleteBackward() {
         uitiLog("deleteBackward() \(textInputStateDescription())")
 
@@ -2615,7 +2615,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
 
             textInputStorage.removeSubrange(rangeToDelete.fullRange(in: textInputStorage))
         }
-        
+
         _markedTextRange = nil
         _selectedTextRange = TextRange(from: rangeStartPosition, to: rangeStartPosition)
 
@@ -2626,7 +2626,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         case text(String)
         case bytes([UInt8])
     }
-    
+
     func sendData (data: SendData?)
     {
         switch data {
@@ -2638,7 +2638,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
             break
         }
     }
- 
+
     open override func becomeFirstResponder() -> Bool {
         let response = super.becomeFirstResponder()
         if response {
@@ -2650,10 +2650,10 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         }
         return response
     }
-    
+
     open override func resignFirstResponder() -> Bool {
         let code = super.resignFirstResponder()
-        
+
         if code {
             terminal.setTerminalFocus(false)
             caretView?.updateCursorStyle()
@@ -2662,7 +2662,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
 #endif
             keyRepeat?.invalidate()
             keyRepeat = nil
-            
+
             terminalAccessory?.cancelTimer()
         }
         return code
@@ -2675,11 +2675,11 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
     }
 
     private var pendingKittyKeyEvent: PendingKittyKeyEvent?
-    
+
     /// It looks like sending carriage return works on Unix and Windows remote hosts, so add that, but keeping a public
     /// property in case someone needs the return key to send different sequences.
     public var returnByteSequence: [UInt8] = [13]
-    
+
     open override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         var didHandleEvent = false
         let wasCommandActive = commandActive
@@ -2693,7 +2693,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         if !kittyFlags.isEmpty {
             pendingKittyKeyEvent = nil
         }
-        
+
         for press in presses {
             guard let key = press.key else { continue }
             if key.keyCode == .keyboardLeftGUI || key.keyCode == .keyboardRightGUI {
@@ -2830,7 +2830,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
                 pendingKittyKeyEvent = PendingKittyKeyEvent(key: key, eventType: .press)
                 continue
             }
-                
+
             var data: SendData? = nil
 
             switch key.keyCode {
@@ -2897,19 +2897,19 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
                 }
             case .keyboardHome:
                 data = .bytes (terminal.applicationCursor ? EscapeSequences.moveHomeApp : EscapeSequences.moveHomeNormal)
-                
+
             case .keyboardEnd:
                 data = .bytes (terminal.applicationCursor ? EscapeSequences.moveEndApp : EscapeSequences.moveEndNormal)
             case .keyboardDeleteForward:
                 data = .bytes (EscapeSequences.cmdDelKey)
-                
+
             case .keyboardEscape:
                 data = .bytes ([0x1b])
-                
+
             case .keyboardInsert:
                 print (".keyboardInsert ignored")
                 break
-                
+
             case .keyboardTab:
                 if key.modifierFlags.contains ([.shift]) {
                     data = .bytes (EscapeSequences.cmdBackTab)
@@ -2945,7 +2945,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
                 break
             case .keyboardPause, .keyboardStop, .keyboardMute, .keyboardVolumeUp, .keyboardVolumeDown:
                 break
-                
+
             default:
                 if key.modifierFlags.contains ([.alternate, .command]) && key.charactersIgnoringModifiers == "o" {
                     optionAsMetaKey.toggle()
@@ -2987,7 +2987,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
             super.pressesBegan(presses, with: event)
         }
     }
-    
+
     public override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         keyRepeat?.invalidate()
         keyRepeat = nil
@@ -3040,9 +3040,9 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         }
         super.pressesEnded(presses, with: event)
     }
-    
+
     var pendingSelectionChanged = false
-    
+
     var buttonBackgroundColor: UIColor = .white
     var buttonShadowColor: UIColor = .black
     var buttonColor: UIColor = .black
@@ -3064,7 +3064,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
             buttonDarkBackgroundColor = getColor (180, 184, 193)
         }
     }
-    
+
     open func showCursor(source: Terminal) {
         guard let caretView else { return }
         if caretView.superview == nil {
@@ -3075,7 +3075,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
     open func hideCursor(source: Terminal) {
         caretView?.removeFromSuperview()
     }
-    
+
     open func cursorStyleChanged (source: Terminal, newStyle: CursorStyle) {
         caretView?.style = newStyle
         updateCaretView()
@@ -3156,10 +3156,10 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         pendingSelectionChanged = true
         DispatchQueue.main.async {
             self.pendingSelectionChanged = false
-            
+
             self.inputDelegate?.selectionWillChange (self)
             self.inputDelegate?.selectionDidChange(self)
- 
+
 #if canImport(MetalKit)
             if self.metalView != nil {
                 self.metalDirtyRange = self.metalVisibleRange()
@@ -3170,7 +3170,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
 #else
             self.setNeedsDisplay(self.bounds)
 #endif
-            
+
             if !self.selection.active {
                 UIMenuController.shared.hideMenu()
                 self.selection.selectNone()
@@ -3189,7 +3189,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         let height = Int(round(cellDimension.height * scale))
         return (width, height)
     }
-    
+
     open func mouseModeChanged(source: Terminal) {
         if source.mouseMode != .off {
             enableMousePanGesture()
@@ -3197,24 +3197,24 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
             disableMousePanGesture()
         }
     }
-    
+
     open func setTerminalTitle(source: Terminal, title: String) {
         DispatchQueue.main.async {
             self.terminalDelegate?.setTerminalTitle(source: self, title: title)
         }
     }
-  
+
     open func sizeChanged(source: Terminal) {
         DispatchQueue.main.async {
             self.terminalDelegate?.sizeChanged(source: self, newCols: source.cols, newRows: source.rows)
             self.updateScroller()
         }
     }
-  
+
     open func setTerminalIconTitle(source: Terminal, title: String) {
         //
     }
-  
+
     // Terminal.Delegate method implementation
     open func windowCommand(source: Terminal, command: Terminal.WindowManipulationCommand) -> [UInt8]? {
         switch command {
@@ -3235,11 +3235,11 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
             return nil
         }
     }
-    
+
     public func clipboardCopy(source: Terminal, content: Data) {
         terminalDelegate?.clipboardCopy(source: self, content: content)
     }
-    
+
     public func clipboardRead(source: Terminal) -> Data? {
         return terminalDelegate?.clipboardRead(source: self)
     }
@@ -3251,7 +3251,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
 
 // Default implementations for TerminalViewDelegate
 
-extension TerminalViewDelegate {    
+extension TerminalViewDelegate {
     public func bell (source: TerminalView)
     {
         #if os(iOS)
@@ -3259,13 +3259,13 @@ extension TerminalViewDelegate {
         generator.notificationOccurred(.warning)
         #endif
     }
-    
+
     public func iTermContent (source: TerminalView, content: ArraySlice<UInt8>) {
     }
-    
+
     public func clipboardCopy(source: TerminalView, content: Data) {
     }
-    
+
     public func clipboardRead(source: TerminalView) -> Data? {
         return nil
     }
@@ -3401,7 +3401,7 @@ extension TerminalView: UIAccessibilityReadingContent {
     public func accessibilityLineNumber(for point: CGPoint) -> Int {
         return Int(floor(max(point.y,0) / cellDimension.height))
     }
-    
+
     func startingLine(forLineNumber lineNumber: Int) -> Int {
         let lineWidth = terminal.buffer.lines[lineNumber].count
         var startingLine = lineNumber

@@ -15,7 +15,7 @@ import Foundation
  */
 public class SelectionService: CustomDebugStringConvertible {
     var terminal: Terminal
-    
+
     public init (terminal: Terminal)
     {
         self.terminal = terminal
@@ -123,7 +123,7 @@ public class SelectionService: CustomDebugStringConvertible {
         }
         selectNone ()
     }
-    
+
     /**
      * Controls whether the selection is active or not.   Changing the value will invoke the `selectionChanged`
      * method on the terminal's delegate if the state changes.
@@ -143,7 +143,7 @@ public class SelectionService: CustomDebugStringConvertible {
             }
         }
     }
-    
+
     // This avoids the user visible cache
     func setActiveAndNotify () {
         _active = true
@@ -186,12 +186,12 @@ public class SelectionService: CustomDebugStringConvertible {
           hasSelectionRange = start != end
         }
     }
-    
+
     /// True if the selection spans more than one line
     public var isMultiLine: Bool {
         return start.row != end.row
     }
-    
+
     /**
      * Starts the selection from the specific screen-relative location
      */
@@ -202,7 +202,7 @@ public class SelectionService: CustomDebugStringConvertible {
         wordSelectionAnchor = nil
         setActiveAndNotify()
     }
-        
+
     func clamp (_ buffer: Buffer, _ p: Position) -> Position {
         let maxRow = max(0, buffer.lines.count - 1)
         return Position(col: min(p.col, buffer.cols - 1), row: min(p.row, maxRow))
@@ -214,13 +214,13 @@ public class SelectionService: CustomDebugStringConvertible {
         let buffer = terminal.displayBuffer
         let sclamped = clamp (buffer, start)
         let eclamped = clamp (buffer, end)
-        
+
         self.start = sclamped
         self.end = eclamped
-        
+
         setActiveAndNotify()
     }
-    
+
     /**
      * Starts selection, the range is determined by the last start position
      */
@@ -232,7 +232,7 @@ public class SelectionService: CustomDebugStringConvertible {
         wordSelectionAnchor = nil
         setActiveAndNotify()
     }
-    
+
     /**
      * Sets the start and end positions but does not start selection
      * this lets us record the last position of mouse clicks so that
@@ -244,7 +244,7 @@ public class SelectionService: CustomDebugStringConvertible {
     public func setSoftStart (row: Int, col: Int) {
         setSoftStart (bufferPosition: Position(col: col, row: row + terminal.displayBuffer.yDisp))
     }
-    
+
     /**
      * Sets the start and end positions but does not start selection
      * this lets us record the last position of mouse clicks so that
@@ -258,7 +258,7 @@ public class SelectionService: CustomDebugStringConvertible {
         end = bufferPosition
         setActiveAndNotify()
     }
-    
+
     /**
      * Extends the selection based on the user "shift" clicking. This has
      * slightly different semantics than a "drag" extension because we can
@@ -280,7 +280,7 @@ public class SelectionService: CustomDebugStringConvertible {
         print("SelectinRows=\(selectingRows)")
         shiftExtend (bufferPosition: newPos)
     }
-    
+
     /**
      * Extends the selection based on the user "shift" clicking. This has
      * slightly different semantics than a "drag" extension because we can
@@ -291,13 +291,13 @@ public class SelectionService: CustomDebugStringConvertible {
      */
     public func shiftExtend (bufferPosition newEnd: Position) {
         var adjustedNewEnd = newEnd
-        
+
         // If we're in word selection mode, extend to word boundaries
         if selectionMode == .word {
             let direction = Position.compare(newEnd, start) == .before ? -1 : 1
             adjustedNewEnd = extendToWordBoundary(position: newEnd, in: terminal.displayBuffer, direction: direction)
         }
-        
+
         var shouldSwapStart = false
         if Position.compare (start, end) == .before {
             // start is before end, is the new end before Start
@@ -315,10 +315,10 @@ public class SelectionService: CustomDebugStringConvertible {
             start = end
         }
         end = adjustedNewEnd
-        
+
         setActiveAndNotify()
     }
-    
+
     /**
      * Implements the iOS selection around the pivot, that is, the handle that is being dragged
      * becomes the pivot point for start/end
@@ -330,7 +330,7 @@ public class SelectionService: CustomDebugStringConvertible {
 
         return pivotExtend(bufferPosition: newPoint)
     }
-    
+
     /**
      * Implements the iOS selection around the pivot, that is, the handle that is being dragged
      * becomes the pivot point for start/end
@@ -341,15 +341,15 @@ public class SelectionService: CustomDebugStringConvertible {
         guard let pivot = pivot else {
             return
         }
-        
+
         var adjustedPosition = bufferPosition
-        
+
         // If we're in word selection mode, extend to word boundaries
         if selectionMode == .word {
             let direction = Position.compare(bufferPosition, pivot) == .before ? -1 : 1
             adjustedPosition = extendToWordBoundary(position: bufferPosition, in: terminal.displayBuffer, direction: direction)
         }
-        
+
         switch Position.compare (adjustedPosition, pivot) {
         case .after:
             start = pivot
@@ -361,10 +361,10 @@ public class SelectionService: CustomDebugStringConvertible {
             start = pivot
             end = pivot
         }
-        
+
         setActiveAndNotify()
     }
-    
+
     /**
      * Extends the selection by moving the end point to the new point.
      * The row is in screen coordinates
@@ -373,7 +373,7 @@ public class SelectionService: CustomDebugStringConvertible {
     {
         dragExtend(bufferPosition: Position(col: col, row: row + terminal.displayBuffer.yDisp))
     }
-    
+
     /**
      * Extends the selection by moving the end point to the new point.
      * The position is in buffer coordinates
@@ -411,7 +411,7 @@ public class SelectionService: CustomDebugStringConvertible {
         end = adjustedEnd
         setActiveAndNotify()
     }
-    
+
     /**
      * Selects the entire buffer and triggers the selection
      */
@@ -421,18 +421,18 @@ public class SelectionService: CustomDebugStringConvertible {
         end = Position(col: terminal.cols-1, row: terminal.displayBuffer.lines.maxLength - 1)
         setActiveAndNotify()
     }
-    
+
     public var selectingRows: Bool = false
-    
+
     /// Tracks the current selection mode to maintain consistency during extension
     public enum SelectionMode {
         case character
         case word
         case row
     }
-    
+
     public var selectionMode: SelectionMode = .character
-    
+
     /**
      * Selectss the specified row and triggers the selection
      */
@@ -468,7 +468,7 @@ public class SelectionService: CustomDebugStringConvertible {
             left = colScan
             colScan -= 1
         }
-        
+
         // Look forward
         colScan = position.col
         var right = colScan
@@ -484,7 +484,7 @@ public class SelectionService: CustomDebugStringConvertible {
         start = Position (col: left, row: position.row)
         end = Position(col: right, row: position.row)
     }
-    
+
     /**
      * Performs a forward search for the `end` character, but this can extend across matching subexpressions
      * made of pais of parenthesis, braces and brackets.
@@ -493,9 +493,9 @@ public class SelectionService: CustomDebugStringConvertible {
     {
         var startCol = position.col
         var wait: [Character] = []
-        
+
         start = position
-        
+
         let maxRow = buffer.rows + buffer.yDisp
         if position.row >= maxRow {
             return
@@ -504,7 +504,7 @@ public class SelectionService: CustomDebugStringConvertible {
             for col in startCol..<terminal.cols {
                 let p =  Position(col: col, row: line)
                 let ch = character (at: p, in: buffer)
-                
+
                 if ch == "(" {
                     wait.append (")")
                 } else if ch == "[" {
@@ -537,12 +537,12 @@ public class SelectionService: CustomDebugStringConvertible {
         var wait: [Character] = []
 
         end = position
-        
+
         for line in (0...position.row).reversed() {
             for col in (0...startCol).reversed() {
                 let p =  Position(col: col, row: line)
                 let ch = character (at: p, in: buffer)
-                
+
                 if ch == ")" {
                     wait.append ("(")
                 } else if ch == "]" {
@@ -567,14 +567,14 @@ public class SelectionService: CustomDebugStringConvertible {
     }
 
     let nullChar = Character(UnicodeScalar(0))
-    
+
     /**
      * Extends a position to the nearest word boundary based on the character at that position
      */
     func extendToWordBoundary(position: Position, in buffer: Buffer, direction: Int) -> Position {
         let ch = character (at: position, in: buffer)
         var includeFunc: (Character) -> Bool
-        
+
         switch ch {
         case Character(UnicodeScalar(0)):
             includeFunc = { ch in ch == Character(UnicodeScalar(0)) }
@@ -585,7 +585,7 @@ public class SelectionService: CustomDebugStringConvertible {
         default:
             return position
         }
-        
+
         var result = position
         if direction < 0 {
             // Extend backward
@@ -610,7 +610,7 @@ public class SelectionService: CustomDebugStringConvertible {
                 result.col = col
             }
         }
-        
+
         return result
     }
     /**
@@ -665,7 +665,7 @@ public class SelectionService: CustomDebugStringConvertible {
             wordSelectionAnchor = nil
         }
     }
-    
+
     public func getSelectedText () -> String {
         let (min, max) = if Position.compare(start, end) == .before {
             (start, end)
@@ -675,7 +675,7 @@ public class SelectionService: CustomDebugStringConvertible {
         let r = terminal.getDisplayText(start: min, end: max)
         return r
     }
-    
+
     public var debugDescription: String {
         return "[Selection (active=\(active), start=\(start) end=\(end) hasSR=\(hasSelectionRange) pivot=\(pivot?.debugDescription ?? "nil")]"
     }

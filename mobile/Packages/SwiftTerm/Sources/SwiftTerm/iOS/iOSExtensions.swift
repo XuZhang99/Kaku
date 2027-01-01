@@ -1,6 +1,6 @@
 //
 //  File.swift
-//  
+//
 //
 //  Created by Miguel de Icaza on 6/29/21.
 //
@@ -12,7 +12,7 @@ extension UIColor {
     func getTerminalColor () -> Color {
         var red: CGFloat = 0.0, green: CGFloat = 0.0, blue: CGFloat = 0.0, alpha: CGFloat = 1.0
         self.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
-        
+
         func clamp (_ v: CGFloat) -> CGFloat {
             return min (max (v, 0.0), 1.0)
         }
@@ -41,13 +41,13 @@ extension UIColor {
 
     static func make (red: CGFloat, green: CGFloat, blue: CGFloat, alpha: CGFloat) -> TTColor
     {
-        
+
         return UIColor(red: red,
                        green: green,
                        blue: blue,
                        alpha: 1.0)
     }
-  
+
     static func make (hue: CGFloat, saturation: CGFloat, brightness: CGFloat, alpha: CGFloat) -> TTColor
     {
         return UIColor(hue: hue,
@@ -55,7 +55,7 @@ extension UIColor {
                        brightness: brightness,
                        alpha: alpha)
     }
-    
+
     static func make (color: Color) -> UIColor
     {
         UIColor (red: CGFloat (color.red) / 65535.0,
@@ -63,7 +63,7 @@ extension UIColor {
                  blue: CGFloat (color.blue) / 65535.0,
                  alpha: 1.0)
     }
-    
+
     static func transparent () -> UIColor {
         return UIColor.clear
     }
@@ -83,4 +83,3 @@ extension NSAttributedString {
     }
 }
 #endif
-

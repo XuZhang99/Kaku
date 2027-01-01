@@ -1,6 +1,6 @@
 //
 //  Position.swift
-//  
+//
 //
 //  Created by Miguel de Icaza on 3/13/20.
 //
@@ -10,18 +10,18 @@ import Foundation
 /// Represents a column and row
 public struct Position: Equatable, CustomDebugStringConvertible {
     public var col, row: Int
-    
+
     public init (col: Int, row: Int) {
         self.col = col
         self.row = row
     }
-    
+
     public enum compareResult {
         case before
         case after
         case equal
     }
-    
+
     // Compares two positions for ordering
     // -1 a comes before b
     //  1 a comes after b
@@ -35,13 +35,13 @@ public struct Position: Equatable, CustomDebugStringConvertible {
         if a.col > b.col { return .after }
         return .equal
     }
-    
+
     public var debugDescription: String {
         get {
             "col=\(col) row=\(row)"
         }
     }
-    
+
     func toScreenCoordinate (from: Buffer) -> Position? {
         if row < from.yDisp {
             return nil
@@ -49,4 +49,3 @@ public struct Position: Equatable, CustomDebugStringConvertible {
         return Position (col: col, row: row-from.yDisp)
     }
 }
-

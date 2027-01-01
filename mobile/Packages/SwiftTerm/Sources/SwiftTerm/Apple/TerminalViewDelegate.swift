@@ -1,6 +1,6 @@
 //
 //  TerminalViewDelegate.swift
-//  
+//
 //
 //  Created by Miguel de Icaza on 4/15/20.
 //
@@ -19,29 +19,29 @@ public protocol TerminalViewDelegate: AnyObject {
      * it is a rare feature and you most likely can ignore this request.
      */
     func sizeChanged (source: TerminalView, newCols: Int, newRows: Int)
-  
+
     /**
      * Request to change the title of the terminal.
      */
     func setTerminalTitle(source: TerminalView, title: String)
-  
+
     /**
      * Invoked when the OSC command 7 for "current directory has changed" command is sent
      */
     func hostCurrentDirectoryUpdate (source: TerminalView, directory: String?)
-    
+
     /**
      * Request that date be sent to the application running inside the terminal.
      * - Parameter data: Slice of data that should be sent
      */
     func send (source: TerminalView, data: ArraySlice<UInt8>)
-  
+
     /**
      * Invoked when the terminal has been scrolled and the new position is provided
      * - Parameter position: the relative position that the code was scrolled to, a value between 0 and 1
      */
     func scrolled (source: TerminalView, position: Double)
-    
+
     /**
      * Invoked when the user activates a link (click on macOS, tap on iOS/visionOS).
      *
@@ -57,12 +57,12 @@ public protocol TerminalViewDelegate: AnyObject {
      * key and value pairs that were provided
      */
     func requestOpenLink (source: TerminalView, link: String, params: [String:String])
-    
+
     /**
      * This method will be invoked when the host beeps.
      */
     func bell (source: TerminalView)
-    
+
     /**
      * This method is invoked when the client application has issued a OSC 52
      * to put data on the clipboard.
@@ -73,7 +73,7 @@ public protocol TerminalViewDelegate: AnyObject {
      * The default implementation does nothing.
      */
     func clipboardCopy(source: TerminalView, content: Data)
-    
+
     /**
      * This method is invoked when the client application has issued an OSC 52
      * query to read the clipboard contents.
@@ -88,7 +88,7 @@ public protocol TerminalViewDelegate: AnyObject {
      * - Returns: the current clipboard contents, or `nil` to deny the request
      */
     func clipboardRead(source: TerminalView) -> Data?
-    
+
     /**
      * This method is invoked when the client application (iTerm2) has issued a OSC 1337 and
      * SwiftTerm did not handle a handler for it.
@@ -96,7 +96,7 @@ public protocol TerminalViewDelegate: AnyObject {
      * The default implementaiton does nothing.
      */
     func iTermContent (source: TerminalView, content: ArraySlice<UInt8>)
-    
+
     /**
      * This method is invoked when there are visual changes in the terminal buffer if
      * the `notifyUpdateChanges` variable is set to true.

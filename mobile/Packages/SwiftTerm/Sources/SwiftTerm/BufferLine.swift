@@ -102,7 +102,7 @@ public final class BufferLine: CustomDebugStringConvertible {
         #else
         _ = buf.initialize(fromContentsOf: other.data[0..<otherSize])
         #endif
-        
+
         data = buf
         dataSize = otherSize
     }
@@ -294,7 +294,7 @@ public final class BufferLine: CustomDebugStringConvertible {
 
         if cols > len {
             let newBuf = UnsafeMutableBufferPointer<CharData>.allocate(capacity: cols)
-            
+
             // Copy existing data
 #if os(Linux) || os(Windows)
             if len > 0 {
@@ -307,7 +307,7 @@ public final class BufferLine: CustomDebugStringConvertible {
                 _ = newBuf.initialize(fromContentsOf: data[0..<len])
             }
 #endif
-            
+
             // Fill remainder with fillData
             for i in len..<cols {
                 newBuf.initializeElement(at: i, to: fillData)

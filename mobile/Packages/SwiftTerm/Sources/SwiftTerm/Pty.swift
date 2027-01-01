@@ -1,6 +1,6 @@
 //
 //  File.swift
-//  
+//
 //
 //  Created by Miguel de Icaza on 3/4/20.
 //
@@ -93,7 +93,7 @@ public class PseudoTerminalHelpers {
         }
 
         var master: Int32 = 0
-        
+
         let pid = forkpty(&master, nil, nil, &desiredWindowSize)
         if pid < 0 {
             return nil
@@ -102,13 +102,13 @@ public class PseudoTerminalHelpers {
             if let cCurrentDirectory {
                 _ = chdir(cCurrentDirectory)
             }
-            
+
             _ = execve(cExecutable, cArgs.base, cEnv.base)
             _exit(127)
         }
         return (pid, master)
     }
-    
+
     /**
      * Sets the window size of the underlying pseudo terminal.
      * - Parameter masterPtyDescriptor: a pseudo-terminal master file descriptor, as returned by fork(andExec:)
@@ -122,7 +122,7 @@ public class PseudoTerminalHelpers {
 	return ioctl(masterPtyDescriptor, UInt(TIOCSWINSZ), &windowSize)
 #endif
     }
-    
+
     /**
      * Returns the number of available bytes to be read from the file descriptor
      */

@@ -21,7 +21,7 @@ public final class Buffer {
     var xDisp, _yDisp, xBase: Int
     private var _x, _y, _yBase: Int
     private var _linesWithImagesCount: Int = 0
-    
+
     // this keeps incrementing even as we run out of space in _lines and trim out
     // old lines.
     var linesTop: Int
@@ -89,7 +89,7 @@ public final class Buffer {
             _x = newValue
         }
     }
-    
+
     /**
      * This is the cursor row 0-based
      */
@@ -106,7 +106,7 @@ public final class Buffer {
             _y = newValue
         }
     }
-    
+
     private var _scrollBottom: Int
     /**
      * This sets the bottom of the scrolling region in the buffer when Origin Mode is turned on
@@ -124,7 +124,7 @@ public final class Buffer {
             _scrollBottom = newValue
         }
     }
-    
+
     var _scrollTop: Int
 
     /**
@@ -141,12 +141,12 @@ public final class Buffer {
         }
     }
     var tabStops: [Bool]
-    
+
     /**
      * This records the saved X position
      */
     public var savedX: Int
-    
+
     /**
      * This records the saved Y position
      */
@@ -186,17 +186,17 @@ public final class Buffer {
         }
     }
     private var _marginRight: Int = 0
-    
+
     /**
      * This represents the saved attributed
      */
     public var savedAttr = CharData.defaultAttr
-    
+
     /**
      * This tracks the current charset
      */
     public var savedCharset: [UInt8:String]? = nil
-    
+
     var hasScrollback : Bool
     var cols: Int {
         get { _cols }
@@ -208,9 +208,9 @@ public final class Buffer {
     }
     private var _cols: Int
     private var _rows: Int
-    
+
     var scrollback: Int?
-    
+
     var lines : CircularBufferLineList {
         get { return _lines }
     }
@@ -268,7 +268,7 @@ public final class Buffer {
             line.owningBuffer = self
         }
     }
-    
+
     private var curAttr: Attribute = Attribute.empty
     private var insertMode: Bool = false
     private var marginMode: Bool = false
@@ -611,7 +611,7 @@ public final class Buffer {
     var scroll: (_ isWrapped: Bool)->() = { x in
         fatalError("This should be set after creating a buffer")
     }
-    
+
     func setInsertMode(_ value: Bool) {
         self.insertMode = value
     }
@@ -645,14 +645,14 @@ public final class Buffer {
         self._rows = rows
         self.scrollback = scrollback
         self.defaultBidiState = bidiState
-        
+
         let len = hasScrollback ? (scrollback ?? 0) + rows : rows
         _lines = CircularBufferLineList (maxLength: len)
         _lines.makeEmpty = { [unowned self] line in getBlankLine(attribute: CharData.defaultAttr, isWrapped: false) }
         setupLinesCallbacks()
         setupTabStops (tabStopWidth: tabStopWidth)
     }
-        
+
     public func getCorrectBufferLength (_ rows: Int) -> Int
     {
         if hasScrollback {
@@ -662,13 +662,13 @@ public final class Buffer {
             return rows
         }
     }
-    
+
     public func getNullCell (attribute: Attribute? = nil) -> CharData
     {
         let fgbg = attribute == nil ? Attribute.empty : attribute!.justColor ()
         return CharData(attribute: fgbg, scalar: UnicodeScalar(32)!, size: 1)
     }
-    
+
     public func getBlankLine (attribute: Attribute, isWrapped: Bool = false) -> BufferLine
     {
         let cd = CharData (attribute: attribute)
@@ -677,12 +677,12 @@ public final class Buffer {
         line.owningBuffer = self
         return line
     }
-    
+
     func makeEmptyLine (_ line: Int) -> BufferLine
     {
         return getBlankLine(attribute: CharData.defaultAttr, isWrapped: false)
     }
-    
+
     /**
      * Returns the CharData at the specified position, the screen coordinate is what the user
      * sees.
@@ -735,7 +735,7 @@ public final class Buffer {
         // Figure out how to do this elegantly
         // SetupTabStops ()
     }
-    
+
     public func softReset ()
     {
         savedAttr = CharData.defaultAttr
@@ -749,7 +749,7 @@ public final class Buffer {
         savedMarginMode = false
         savedReverseWraparound = false
     }
-    
+
     public var isCursorInViewPort : Bool {
         get {
             let absoluteY = yBase + yDisp
@@ -757,7 +757,7 @@ public final class Buffer {
             return relativeY >= 0 && relativeY < rows
         }
     }
-    
+
     public func fillViewportRows (attribute : Attribute? = nil)
     {
         // TODO: limitation in original, this does not cope with partial fills, it is either zero or nothing
@@ -769,11 +769,11 @@ public final class Buffer {
             _lines.push (getBlankLine (attribute: attr))
         }
     }
-    
+
     public var isReflowEnabled: Bool {
         return hasScrollback
     }
-    
+
     public func resize (newCols : Int, newRows : Int)
     {
         if marginRight > newCols - 1 {
@@ -788,7 +788,7 @@ public final class Buffer {
         }
         if lines.count > 0 {
             // Deal with columns increasing (reducing needs to happen after reflow)
-            
+
             if cols < newCols {
                 // Iterate only the lines that exist: touching every capacity slot
                 // materializes a BufferLine per empty slot (the CircularList subscript
@@ -873,7 +873,7 @@ public final class Buffer {
                 tabStops.append (false)
             }
         }
-        
+
         if isReflowEnabled {
             reflow (newCols, newRows)
             // Trim the end of the line off if cols shrunk
@@ -884,7 +884,7 @@ public final class Buffer {
                 }
             }
         }
-        
+
         // DEBUG: Post-condition
         if lines.count > 0 {
             // lines.count, not lines.maxLength: checking every capacity slot would
@@ -902,7 +902,7 @@ public final class Buffer {
         rows = newRows
         cols = newCols
     }
-    
+
     /// Removes the scrollback history (the lines above the visible screen)
     /// without touching the visible screen contents or the buffer's capacity
     public func clearScrollback ()
@@ -921,10 +921,10 @@ public final class Buffer {
     {
         self.scrollback = newScrollback
         self.hasScrollback = newScrollback != nil
-        
+
         let newMaxLength = getCorrectBufferLength(rows)
         let oldMaxLength = lines.maxLength
-        
+
         if newMaxLength != oldMaxLength {
             if newMaxLength > oldMaxLength {
                 // Increase buffer size - just update maxLength
@@ -998,17 +998,17 @@ public final class Buffer {
         }
         return true
     }
-    
+
     func translateBufferLineToString (lineIndex: Int, trimRight: Bool, startCol: Int = 0, endCol: Int = -1, skipNullCellsFollowingWide: Bool = false, characterProvider: ((CharData) -> Character)? = nil) -> String
     {
         let line = _lines [lineIndex]
         return line.translateToString(trimRight: trimRight, startCol: startCol, endCol: endCol, skipNullCellsFollowingWide: skipNullCellsFollowingWide, characterProvider: characterProvider)
     }
-    
+
     func setupTabStops (index: Int = -1, tabStopWidth: Int)
     {
         var idx = index
-        
+
         if idx != -1 {
             if tabStops.count > cols {
                 tabStops.removeSubrange(cols...)
@@ -1029,26 +1029,26 @@ public final class Buffer {
             tabStops [i] = true
         }
     }
-    
+
     func tabSet (pos : Int)
     {
         if pos < tabStops.count {
             tabStops [pos] = true
         }
     }
-    
+
     func tabClear (pos : Int)
     {
         if pos < tabStops.count {
             tabStops [pos] = false
         }
     }
-    
+
     func clearTabStops ()
     {
         tabStops = Array.init (repeating: false, count: tabStops.count)
     }
-    
+
     func previousTabStop (_ index : Int = -1) -> Int
     {
         var idx = index == -1 ? x : index
@@ -1060,13 +1060,13 @@ public final class Buffer {
         }
         return idx >= cols ? cols - 1 : idx
     }
-    
+
     func nextTabStop (marginMode: Bool, _ index : Int = -1) -> Int
     {
         // Users marginMode because apparently for tabs, there is no need to have originMode set
         let limit = marginMode ? marginRight : (cols-1)
         var idx = index == -1 ? x : index
-        
+
         repeat {
             idx = idx + 1
             if idx > limit {
@@ -1078,7 +1078,7 @@ public final class Buffer {
         } while idx < limit
         return idx >= limit ? limit : idx
     }
-    
+
     func getWrappedLineTrimmedLength (_ lines: CircularBufferLineList, _ row: Int, _ cols: Int) -> Int
     {
         return getWrappedLineTrimmedLength (lines [row], row == lines.count - 1 ? nil : lines [row + 1], cols)
@@ -1193,7 +1193,7 @@ public final class Buffer {
             // Work backwards and remove any rows at the end that only contain null cells
             var countToRemove = 0
             var ix = wrappedLines.count-1
-            
+
             while ix > 0 {
                 defer { ix = ix - 1 }
                 if ix > destLineIndex || wrappedLines [ix].getTrimmedLength () == 0 {
@@ -1213,11 +1213,11 @@ public final class Buffer {
 
         return toRemove
     }
-    
+
     func reflowWider (_ oldCols: Int, _ oldRows: Int, _ newCols: Int, _ newRows: Int)
     {
         let toRemove = getLinesToRemove(oldCols: oldCols, newCols: newCols, bufferAbsoluteY: yBase + y, nullChar: CharData.Null)
-        
+
         //print ("Lines to remove: \(toRemove) \(toRemove.count)")
         if toRemove.count > 0 {
             // Create new layout
@@ -1255,13 +1255,13 @@ public final class Buffer {
             for i in 0..<layout.count {
                   newLayoutLines.push (lines [layout [i]])
             }
-                  
+
             // Rearrange the list
             for i in 0..<newLayoutLines.count {
                   lines [i] = newLayoutLines [i]
             }
             lines.count = layout.count
-            
+
             // adjust viewport
             var viewportAdjustments = countRemovedSoFar
             while viewportAdjustments > 0 {
@@ -1270,7 +1270,7 @@ public final class Buffer {
                     if y > 0 {
                         y -= 1
                     }
-    
+
                     if lines.count < newRows {
                         // Add an extra row at the bottom of the viewport
                         lines.push (BufferLine (cols: newCols, fillData: CharData.Null,
@@ -1286,7 +1286,7 @@ public final class Buffer {
             savedY = max (savedY - countRemovedSoFar, 0)
         }
     }
-    
+
     // Gets the new line lengths for a given wrapped line. The purpose of this function it to pre-
     // compute the wrapping points since wide characters may need to be wrapped onto the following line.
     // This function will return an array of numbers of where each line wraps to, the resulting array
@@ -1342,7 +1342,7 @@ public final class Buffer {
         var isNull: Bool
         public static func Null () -> InsertionSet { InsertionSet (lines: [], start: 0, isNull: true) }
     }
-    
+
     func reflowNarrower (_ oldCols: Int, _ oldRows: Int, _ newCols: Int, _ newRows: Int)
     {
         // Gather all BufferLines that need to be inserted into the Buffer here so that they can be
@@ -1406,7 +1406,7 @@ public final class Buffer {
 
             if newLines.count > 0 {
                 toInsert.append (InsertionSet (lines: newLines, start: y + wrappedLines.count + countToInsert, isNull: false))
-                
+
                 countToInsert += newLines.count
             }
             for l in newLines {
@@ -1508,7 +1508,7 @@ public final class Buffer {
             var nextToInsertIndex = 0
             var nextToInsert = toInsert [nextToInsertIndex]
             lines.count = min (lines.maxLength, lines.count + countToInsert)
-        
+
             var countInsertedSoFar = 0
             var i = min (lines.maxLength - 1, originalLinesLength + countToInsert - 1)
             while i >= 0 {
@@ -1541,7 +1541,7 @@ public final class Buffer {
             }
         }
     }
-    
+
     func reflow (_ newCols: Int, _ newRows: Int)
     {
         if cols == newCols {
@@ -1556,9 +1556,9 @@ public final class Buffer {
         }
         recalculateLinesWithImagesCount()
     }
-    
+
     static var n = 0
-    
+
     func dump ()
     {
         var str = ""
@@ -1586,7 +1586,7 @@ public final class Buffer {
         }
         Buffer.n += 1
     }
-    
+
     /// Bulk-inserts ASCII characters (all width-1, non-combining).
     /// Returns number of bytes consumed. Returns 0 if insert mode is active.
     func insertAsciiRun(
@@ -1643,7 +1643,7 @@ public final class Buffer {
         var charData = charData
         charData.setSemanticContent(semanticContent)
         var chWidth = Int (charData.width)
-        
+
         let right = marginMode ? _marginRight : _cols - 1
         // goto next line if ch would overflow
         // TODO: needs a global min terminal width of 2
@@ -1655,7 +1655,7 @@ public final class Buffer {
             // automatically wraps to the beginning of the next line
             if wraparound {
                 _x = marginMode ? _marginLeft : 0
-                
+
                 if _y >= _scrollBottom {
                     scroll (true)
                 } else {
@@ -1723,9 +1723,9 @@ public final class Buffer {
                 chWidth -= 1
             }
         }
-        
+
     }
-    
+
     func dumpConsole ()
     {
         let debugBuffer = self
@@ -1734,8 +1734,8 @@ public final class Buffer {
             let yb   = y == debugBuffer.yBase ? "B" : " "
             let istr = String (format: "%03d", y)
             let cstr = String (format: "%03d", debugBuffer._lines.debugGetCyclicIndex(y))
-        
+
             print ("[\(istr):\(cstr)]\(flag)\(yb) \(debugBuffer._lines.getArray() [y].debugDescription)")
         }
-    }    
+    }
 }

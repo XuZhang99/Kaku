@@ -57,7 +57,7 @@ struct UnicodeUtil {
         s2, s3, s3, s3, s3, s3, s3, s3, s3, s3, s3, s3, s3, s4, s3, s3, // 0xE0-0xEF
         s5, s6, s6, s6, s7, xx, xx, xx, xx, xx, xx, xx, xx, xx, xx, xx, // 0xF0-0xFF
     ]
-    
+
     struct LH {
         var lo: UInt32
         var hi: UInt32
@@ -112,7 +112,7 @@ struct UnicodeUtil {
         LH (lo:0x1D242, hi: 0x1D244), LH (lo: 0xE0001, hi: 0xE0001), LH (lo: 0xE0020, hi: 0xE007F),
         LH (lo:0xE0100, hi: 0xE01EF)
     ]
-    
+
     // This is the list of emoji that uses two columns - notice that this is not a
     // list of all emoji, it explicitly excludes those that fit in a single column.
     //
@@ -182,7 +182,7 @@ struct UnicodeUtil {
         LH (lo: 0x274e, hi: 0x274e),
         //
         LH (lo: 0x2753, hi: 0x2755),
-        // 
+        //
         LH (lo: 0x2757, hi: 0x2757),
         LH (lo: 0x2795, hi: 0x2797),
         LH (lo: 0x27b0, hi: 0x27b0),
@@ -198,11 +198,11 @@ struct UnicodeUtil {
         LH (lo: 0x1f004, hi: 0x1f004),
         LH (lo: 0x1f0cf, hi: 0x1f0cf),
         LH (lo: 0x1f170, hi: 0x1f189),
-        
+
         LH (lo: 0x1f18e, hi: 0x1f19a),
         // boxed letters
         LH (lo: 0x1f1e6, hi: 0x1f1ff),
-        
+
         LH (lo: 0x1f201, hi: 0x1f202),
         LH (lo: 0x1f21a, hi: 0x1f21a),
         LH (lo: 0x1f22f, hi: 0x1f22f),
@@ -266,7 +266,7 @@ struct UnicodeUtil {
 
 
 ]
-    
+
     static func bisearch (rune: UInt32, table: [LH], max _max: Int) -> Int
     {
         var min = 0

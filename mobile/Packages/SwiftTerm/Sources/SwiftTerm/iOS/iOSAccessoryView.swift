@@ -1,6 +1,6 @@
 //
 //  iOSAccessoryView.swift
-//  
+//
 //  Implements an inputAccessoryView for the iOS terminal for common operations
 //
 //  Created by Miguel de Icaza on 5/9/20.
@@ -29,12 +29,12 @@ public class TerminalAccessory: UIInputView, UIInputViewAudioFeedback {
             controlButton?.isSelected = controlModifier
         }
     }
-    
+
     var touchButton: UIButton!
     var keyboardButton: UIButton!
-    
+
     var views: [UIView] = []
-    
+
     public init (frame: CGRect, inputViewStyle: UIInputView.Style, container: TerminalView)
     {
         self.terminalView = container
@@ -42,22 +42,22 @@ public class TerminalAccessory: UIInputView, UIInputViewAudioFeedback {
         super.init (frame: frame, inputViewStyle: inputViewStyle)
         allowsSelfSizing = true
     }
-    
+
     public override var bounds: CGRect {
         didSet {
             setupUI ()
         }
     }
-    
+
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
-    
+
     #if os(iOS)
     // Override for UIInputViewAudioFeedback
     public var enableInputClicksWhenVisible: Bool { true }
     #endif
-    
+
     func clickAndSend (_ data: [UInt8])
     {
         #if os(iOS)
@@ -73,7 +73,7 @@ public class TerminalAccessory: UIInputView, UIInputViewAudioFeedback {
         #endif
         terminalView?.insertTextFromAccessory(text)
     }
-    
+
     @objc func esc (_ sender: AnyObject) { clickAndSend ([0x1b]) }
     @objc func tab (_ sender: AnyObject) { clickAndSend ([0x9]) }
     @objc func tilde (_ sender: AnyObject) { clickAndInsertText ("~") }
@@ -90,7 +90,7 @@ public class TerminalAccessory: UIInputView, UIInputViewAudioFeedback {
     @objc func f8 (_ sender: AnyObject) { clickAndSend (EscapeSequences.cmdF[7]) }
     @objc func f9 (_ sender: AnyObject) { clickAndSend (EscapeSequences.cmdF[8]) }
     @objc func f10 (_ sender: AnyObject) { clickAndSend (EscapeSequences.cmdF[9]) }
-    
+
     @objc
     func ctrl (_ sender: UIButton)
     {
@@ -101,12 +101,12 @@ public class TerminalAccessory: UIInputView, UIInputViewAudioFeedback {
     var repeatCommand: (() -> ())? = nil
     var repeatTimer: Timer?
     var repeatTask: Task<(), Never>?
-    
+
     func startTimerForKeypress (repeatKey: @escaping () -> ())
     {
         repeatKey ()
         repeatCommand = repeatKey
-        
+
         repeatTask = Task {
             try? await Task.sleep(nanoseconds: 600_000_000)
             guard !(repeatTask?.isCancelled ?? true) else { return }
@@ -116,7 +116,7 @@ public class TerminalAccessory: UIInputView, UIInputViewAudioFeedback {
             }
         }
     }
-    
+
     @objc
     func cancelTimer ()
     {
@@ -125,22 +125,22 @@ public class TerminalAccessory: UIInputView, UIInputViewAudioFeedback {
         repeatTimer = nil
         repeatTask?.cancel()
     }
-    
+
     @objc func up (_ sender: UIButton)
     {
         startTimerForKeypress { self.terminalView?.sendKeyUp () }
     }
-    
+
     @objc func down (_ sender: UIButton)
     {
         startTimerForKeypress { self.terminalView?.sendKeyDown () }
     }
-    
+
     @objc func left (_ sender: UIButton)
     {
         startTimerForKeypress { self.terminalView?.sendKeyLeft() }
     }
-    
+
     @objc func right (_ sender: UIButton)
     {
         startTimerForKeypress { self.terminalView?.sendKeyRight() }
@@ -178,7 +178,7 @@ public class TerminalAccessory: UIInputView, UIInputViewAudioFeedback {
     var leftViews: [UIView] = []
     var floatViews: [UIView] = []
     var rightViews: [UIView] = []
-    
+
     /**
      * This method setups the internal data structures to setup the UI shown on the accessory view,
      * if you provide your own implementation, you are responsible for adding all the elements to the
@@ -234,18 +234,18 @@ public class TerminalAccessory: UIInputView, UIInputViewAudioFeedback {
                 view.frame = CGRect (origin: CGPoint.zero, size: CGSize (width: 20, height: view.frame.height))
             }
             var calculatedMinWidth = minWidth
-            
+
             // if key we want to be bigger calculate bigger width
             if isImportantKey {
                 calculatedMinWidth = max(aditionalSpaceForImportantKeys, minWidth)
             }
-          
+
             if view.frame.width < calculatedMinWidth {
                 let r = CGRect (origin: view.frame.origin, size: CGSize (width: calculatedMinWidth, height: frame.height-8))
                 view.frame = r
             }
         }
-        
+
         func buttonizeView (_ view: UIView, isImportantKey: Bool = false) {
             setMinWidth (view, isImportantKey: isImportantKey)
         }
@@ -267,14 +267,14 @@ public class TerminalAccessory: UIInputView, UIInputViewAudioFeedback {
         }
         let usedSpace = (floatViews).reduce(fixedUsedSpace) { $0 + $1.frame.width + buttonPad }
         var additionalUsedSpaceToAdd = 0.0
-        
+
         if UIDevice.current.userInterfaceIdiom == .phone && frame.width > 500 {
             additionalUsedSpaceToAdd = 50.0
         }
         var left = frame.width - usedSpace - additionalUsedSpaceToAdd
         func addOptional (_ text: String, _ selector: Selector) {
             left -= minWidth + buttonPad
-            
+
             if left > 0 {
                 floatViews.append(makeButton(text, selector))
             }
@@ -297,14 +297,14 @@ public class TerminalAccessory: UIInputView, UIInputViewAudioFeedback {
         views.append(contentsOf: leftViews)
         views.append(contentsOf: floatViews)
         views.append(contentsOf: rightViews)
-        
+
 
         for view in views {
             addSubview(view)
         }
         layoutSubviews ()
     }
-    
+
     public override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
             super.traitCollectionDidChange(previousTraitCollection)
 return
@@ -316,18 +316,18 @@ return
             frame.width < 380
         }
     }
-    
+
     var buttonPad = 4.0
     public override func layoutSubviews() {
         var x: CGFloat = 2
         let dh = views.reduce (0) { max ($0, $1.frame.size.height )}
-        
+
         for view in leftViews + floatViews {
             let size = view.frame.size
             view.frame = CGRect(x: x, y: 4, width: size.width, height: dh)
             x += size.width + buttonPad
         }
-        
+
         var right = frame.width - 2
         for view in rightViews.reversed() {
             let size = view.frame.size
@@ -335,7 +335,7 @@ return
             right -= size.width + buttonPad
         }
     }
-    
+
     func makeAutoRepeatButton (_ iconName: String, _ action: Selector) -> UIButton
     {
         let b = makeButton ("", action, icon: iconName)
@@ -344,12 +344,12 @@ return
         b.addTarget(self, action: #selector(cancelTimer), for: .touchUpInside)
         return b
     }
-    
+
     func makeButton (_ title: String, _ action: Selector, icon: String = "", isNormal: Bool = true) -> UIButton
     {
         let useSmall = self._useSmall
         let b = BackgroundSelectedButton.init(type: .roundedRect)
-        
+
         TerminalAccessory.styleButton (b)
         b.addTarget(self, action: action, for: .touchDown)
         b.setTitle(title, for: .normal)
@@ -363,7 +363,7 @@ return
             b.titleLabel?.font = UIFont.systemFont(ofSize: 12)
         }
         b.backgroundColor = isNormal ? terminalView.buttonBackgroundColor : terminalView.buttonDarkBackgroundColor
-        
+
         if icon != "" {
             if let img = UIImage (systemName: icon, withConfiguration: UIImage.SymbolConfiguration (pointSize: 14.0)) {
                 b.setImage(img.withTintColor(terminalView.buttonColor, renderingMode: .alwaysOriginal), for: .normal)
@@ -371,14 +371,14 @@ return
         }
         return b
     }
-    
+
     func makeDouble (_ primary: String, _ secondary: String) -> UIView {
         let b = DoubleButton (frame: CGRect (x: 0, y: 0, width: 20, height: 26))
         b.primaryText = primary
         b.secondaryText = secondary
         return b
     }
-    
+
     // I am not committed to this style, this is just something quick to get going
     static func styleButton (_ b: UIButton)
     {
@@ -392,9 +392,9 @@ return
 
 
 class BackgroundSelectedButton: UIButton {
-    
+
     var color: UIColor?
-    
+
     override var isSelected: Bool {
         didSet {
             self.backgroundColor = isSelected ? UIView().tintColor : color

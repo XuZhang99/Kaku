@@ -67,7 +67,7 @@ internal func uitiLog (_ message: @autoclosure () -> String) {
     print ("UITextInput[\(TerminalView.textInputLogCounter)]: \(message())")
 }
 
-extension TerminalView: UITextInput {    
+extension TerminalView: UITextInput {
     func trace (function: String = #function)  {
         uitiLog ("TRACE: \(function)")
     }
@@ -138,9 +138,9 @@ extension TerminalView: UITextInput {
             let result = String(textInputStorage[r.fullRange(in: textInputStorage)])
             uitiLog("text(in:\(r)) -> \(result.debugDescription) \(textInputStateDescription())")
             return result
-        }        
+        }
     }
-    
+
     public func replace(_ range: UITextRange, withText text: String) {
         guard let r = coerceTextRange(range) else { return }
 
@@ -174,7 +174,7 @@ extension TerminalView: UITextInput {
             let newSelectionOffset = selectionOffset - r.length + replacementLength
             let newSelectionIndex = textInputStorage.textInputValidUTF16Offset(newSelectionOffset + insertionIndex, rounding: .forward)
             let newSelectionEndIndex = textInputStorage.textInputValidUTF16Offset(newSelectionIndex + _selectedTextRange.length, rounding: .forward)
-            _selectedTextRange = TextRange(from: TextPosition(offset:newSelectionIndex), 
+            _selectedTextRange = TextRange(from: TextPosition(offset:newSelectionIndex),
                                             to: TextPosition(offset: newSelectionEndIndex))
         } else if r.startPosition.offset >= _selectedTextRange.endPosition.offset {
             // NOOP
@@ -188,8 +188,8 @@ extension TerminalView: UITextInput {
     }
 
     /*
-        If the text range has a length, it indicates the currently selected text. 
-        If it has zero length, it indicates the caret (insertion point). 
+        If the text range has a length, it indicates the currently selected text.
+        If it has zero length, it indicates the caret (insertion point).
         If the text-range object is nil, it indicates that there is no current selection.
     */
     public var selectedTextRange: UITextRange? {
@@ -216,10 +216,10 @@ extension TerminalView: UITextInput {
             inputDelegate?.selectionDidChange(self)
         }
     }
-    
+
     /*
-        If there is no marked text, the value of the property is nil. 
-        Marked text is provisionally inserted text that requires user confirmation; it occurs in multistage text input. 
+        If there is no marked text, the value of the property is nil.
+        Marked text is provisionally inserted text that requires user confirmation; it occurs in multistage text input.
         The current selection, which can be a caret or an extended range, always occurs within the marked text.
     */
     public var markedTextRange: UITextRange? {
@@ -236,7 +236,7 @@ extension TerminalView: UITextInput {
             uitiLog("markedTextRange -> \(_markedTextRange)")
         }
     }
-    
+
     public var markedTextStyle: [NSAttributedString.Key: Any]? {
         get {
             return _markedTextStyle
@@ -269,7 +269,7 @@ extension TerminalView: UITextInput {
                 rounding: selectedRangeLength == 0 ? .forward : .backward)
             let selectionEndIndex = textInputStorage.textInputValidUTF16Offset(rangeStartIndex + selectedEndInNewText, rounding: .forward)
             _markedTextRange = TextRange(from: rangeStartPosition, maxOffset: newTextLength, in: textInputStorage)
-            _selectedTextRange = TextRange(from: TextPosition(offset: selectionStartIndex), 
+            _selectedTextRange = TextRange(from: TextPosition(offset: selectionStartIndex),
                                            to: TextPosition(offset: selectionEndIndex))
         } else {
             textInputStorage.removeSubrange(rangeToReplace.fullRange(in: textInputStorage))
@@ -291,7 +291,7 @@ extension TerminalView: UITextInput {
         _markedTextRange = nil
         endTextInputEdit()
     }
-    
+
     public func unmarkText() {
         uitiLog("unmarkText() \(textInputStateDescription())")
         if let previouslyMarkedRange = _markedTextRange {
@@ -308,17 +308,17 @@ extension TerminalView: UITextInput {
             _selectedTextRange = TextRange(from: rangeEndPosition, to: rangeEndPosition)
             _markedTextRange = nil
             endTextInputEdit()
-        }        
+        }
     }
-    
+
     public var beginningOfDocument: UITextPosition {
         return TextPosition(offset: 0)
     }
-    
+
     public var endOfDocument: UITextPosition {
         return TextPosition(offset: textInputStorage.textInputUTF16Count)
     }
-    
+
     public func textRange(from fromPosition: UITextPosition, to toPosition: UITextPosition) -> UITextRange? {
         guard let from = coerceTextPosition(fromPosition),
               let to = coerceTextPosition(toPosition) else {
@@ -329,7 +329,7 @@ extension TerminalView: UITextInput {
         uitiLog("textRange(from:\(from.offset), to:\(to.offset)) -> \(range)")
         return range
     }
-    
+
     public func position(from position: UITextPosition, offset: Int) -> UITextPosition? {
         guard let from = position as? TextPosition else { return nil }
         let newOffset = textInputStorage.textInputOffset(from.offset, advancedByUTF16Distance: offset)
@@ -337,11 +337,11 @@ extension TerminalView: UITextInput {
         uitiLog("position(from:\(from.offset), offset:\(offset)) -> \(result.offset)")
         return result
     }
-    
+
     public func position(from position: UITextPosition, in direction: UITextLayoutDirection, offset: Int) -> UITextPosition? {
         return self.position(from: position, offset: offset)
     }
-    
+
     public func compare(_ position: UITextPosition, to other: UITextPosition) -> ComparisonResult {
         guard let from = position as? TextPosition, let to = other as? TextPosition else { return .orderedDescending }
         if from.offset < to.offset {
@@ -352,39 +352,39 @@ extension TerminalView: UITextInput {
             return .orderedSame
         }
     }
-    
+
     public func offset(from: UITextPosition, to toPosition: UITextPosition) -> Int {
         guard let from = from as? TextPosition, let to = toPosition as? TextPosition else { return 0 }
         let result = to.offset - from.offset
         uitiLog("offset(from:\(from.offset), to:\(to.offset)) -> \(result)")
         return result
     }
-            
+
     public func firstRect(for range: UITextRange) -> CGRect {
         return bounds
     }
-    
+
     public func caretRect(for position: UITextPosition) -> CGRect {
         return bounds
     }
-    
+
     public func selectionRects(for range: UITextRange) -> [UITextSelectionRect] {
         guard let r = range as? TextRange else { return [] }
         return [TextSelectionRect(rect: bounds, range: r, string: textInputStorage)]
     }
-    
+
     // These can be exercised by the hold-spacebar
     public func closestPosition(to point: CGPoint) -> UITextPosition? {
         // return text position where the cursor is located based on the current selection
         let selection = _selectedTextRange
             return selection.startPosition
     }
-    
+
     public func closestPosition(to point: CGPoint, within range: UITextRange) -> UITextPosition? {
         guard let r = range as? TextRange else { return nil }
         return r.startPosition
     }
-    
+
     public func characterRange(at point: CGPoint) -> UITextRange? {
         return TextRange(from: TextPosition(offset: 0), to: TextPosition(offset: textInputStorage.textInputUTF16Count))
     }
@@ -397,7 +397,7 @@ extension TerminalView: UITextInput {
         guard let p = position as? TextPosition else { return nil }
         return TextRange(from: p, to: TextPosition(offset: textInputStorage.textInputUTF16Count))
     }
-    
+
     public func position(within range: UITextRange, atCharacterOffset offset: Int) -> UITextPosition? {
         guard let r = range as? TextRange else { return nil }
         let rawOffset = r.startPosition.offset + offset
@@ -410,16 +410,16 @@ extension TerminalView: UITextInput {
         }
         return TextPosition(offset: endOffset)
     }
-    
+
     public func characterOffset(of position: UITextPosition, within range: UITextRange) -> Int {
         guard let r = range as? TextRange, let p = position as? TextPosition else { return 0 }
         return p.offset - r.startPosition.offset
     }
-    
+
     public func baseWritingDirection(for position: UITextPosition, in direction: UITextStorageDirection) -> NSWritingDirection {
         return .leftToRight
     }
-    
+
     public func setBaseWritingDirection(_ writingDirection: NSWritingDirection, for range: UITextRange) {
         // do nothing
     }
@@ -427,25 +427,25 @@ extension TerminalView: UITextInput {
     public func dictationRecordingDidEnd() {
         uitiLog("dictationRecordingDidEnd() textInputStorage:\"\(String(textInputStorage))\" count:\(textInputStorage.count) marked:\(_markedTextRange?.description ?? "nil") selected:\(_selectedTextRange.description)")
     }
-    
+
     public func dictationRecognitionFailed() {
         uitiLog("dictationRecognitionFailed() textInputStorage:\"\(String(textInputStorage))\" count:\(textInputStorage.count) marked:\(_markedTextRange?.description ?? "nil") selected:\(_selectedTextRange.description)")
     }
-    
+
     // MARK: - Dictation Placeholder Support
-    
+
     public var insertDictationResultPlaceholder: Any {
         return "[DICTATION]"
     }
-        
+
     public func removeDictationResultPlaceholder(_ placeholder: Any, willInsertResult: Bool) {
         uitiLog("removeDictationResultPlaceholder placeholder: \(placeholder), willInsertResult: \(willInsertResult)")
     }
-    
+
     public func insertDictationResult(_ dictationResult: [UIDictationPhrase]) {
         uitiLog("insertDictationResult() phrases: \(dictationResult)")
         uitiLog("textInputStorage:\"\(String(textInputStorage))\" count:\(textInputStorage.count) marked:\(_markedTextRange?.description ?? "nil") selected:\(_selectedTextRange.description)")
-        
+
         // Combine all phrases into a single string
         let combinedText = dictationResult.map { $0.text }.joined()
 
@@ -453,7 +453,7 @@ extension TerminalView: UITextInput {
             insertText(combinedText)
         }
     }
-    
+
     /*
         Software trackpad when user long press the spacebar.
     */
@@ -469,8 +469,8 @@ extension TerminalView: UITextInput {
             return
         }
         let deltax = lastPosition.x - point.x
-        
-        // Defines how sensitive the cursor is to "trackpad" movements. 
+
+        // Defines how sensitive the cursor is to "trackpad" movements.
         // 5 is a happy medium between fast moving and precise enough.
         if abs(deltax) > 5 {
             var data: [UInt8]
@@ -478,13 +478,13 @@ extension TerminalView: UITextInput {
                 data = terminal.applicationCursor ? EscapeSequences.moveLeftApp : EscapeSequences.moveLeftNormal
                 // Update the carret to the new position so that deleteBackward will delete the correct character
                 let newOffset = textInputStorage.textInputOffset(_selectedTextRange.startPosition.offset, advancedByUTF16Distance: -1)
-                selectedTextRange = TextRange(from: TextPosition(offset: newOffset), 
+                selectedTextRange = TextRange(from: TextPosition(offset: newOffset),
                     to: TextPosition(offset: newOffset))
             } else {
                 data = terminal.applicationCursor ? EscapeSequences.moveRightApp : EscapeSequences.moveRightNormal
                 // Update the carret to the new position so that deleteForward will delete the correct character
                 let newOffset = textInputStorage.textInputOffset(_selectedTextRange.startPosition.offset, advancedByUTF16Distance: 1)
-                selectedTextRange = TextRange(from: TextPosition(offset: newOffset), 
+                selectedTextRange = TextRange(from: TextPosition(offset: newOffset),
                     to: TextPosition(offset: newOffset))
             }
             send (data)
@@ -506,7 +506,7 @@ extension TerminalView: UITextInput {
             }
         }
     }
-    
+
     public func endFloatingCursor()
     {
         lastFloatingCursorLocation = nil

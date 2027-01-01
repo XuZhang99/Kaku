@@ -48,7 +48,7 @@ class SixelDcsHandler : DcsHandler {
         self.limits = limits
         data = []
     }
-    
+
     func hook (collect: cstring, parameters: [Int],  flag: UInt8)
     {
         data = []
@@ -57,7 +57,7 @@ class SixelDcsHandler : DcsHandler {
         invalid = false
         pixelWrites = 0
     }
-    
+
     func put (data : ArraySlice<UInt8>) {
         guard !invalid else { return }
         guard data.count <= limits.maximumInputBytes - self.data.count else {
@@ -73,7 +73,7 @@ class SixelDcsHandler : DcsHandler {
         pixels = []
         palette = [:]
     }
-    
+
     private func nextInt(_ p: inout Int) -> Int? {
         var result: Int?
         while p < data.count {
@@ -81,7 +81,7 @@ class SixelDcsHandler : DcsHandler {
             guard c >= 48 && c <= 57 else {
                 return result
             }
-            
+
             let digit = Int(c) - 48
             if let existing = result {
                 guard existing <= (Int.max - digit) / 10 else {
@@ -93,12 +93,12 @@ class SixelDcsHandler : DcsHandler {
             } else {
                 result = digit
             }
-            
+
             p += 1
         }
         return result
     }
-    
+
     private func nextIntArray(_ p: inout Int) -> [Int] {
         var result = [Int]()
         while p < data.count {
@@ -106,11 +106,11 @@ class SixelDcsHandler : DcsHandler {
             if data[p] == Character(";").asciiValue && p + 1 < data.count {
                 p += 1
             }
-            
+
             guard let next = nextInt(&p) else {
                 break
             }
-            
+
             guard result.count < 32 else {
                 reject()
                 break
@@ -119,9 +119,9 @@ class SixelDcsHandler : DcsHandler {
         }
         return result
     }
-        
+
     let poundChar: UInt8 = 0x23 /* # */
-    
+
     func unhook () {
         defer {
             data = []
@@ -137,15 +137,15 @@ class SixelDcsHandler : DcsHandler {
         maxX = 0
         maxY = 0
         pixelWrites = 0
-        
+
         // First iteration, scan the image to compute the size
         let skipped = p
         var colorindex = 15
-        
+
         while p < data.count && !invalid {
             if data[p] == poundChar {
                 p += 1 // jump past #
-                
+
                 // switch color and maybe update palette
                 let color = nextIntArray(&p)
                 guard let _ = color.first else {
@@ -166,7 +166,7 @@ class SixelDcsHandler : DcsHandler {
         // new-line (-).  Include the cursor's final position in that case so
         // the pixel buffer covers the last band that was scanned.
         maxX = max(maxX, x)
-        
+
         // Allocate the buffer, and parse again, this time
         // plotting the data into the pixels buffer
         guard !invalid, maxX > 0, maxY > 0 else { return }
@@ -178,27 +178,27 @@ class SixelDcsHandler : DcsHandler {
         while p < data.count && !invalid {
             if data[p] == poundChar {
                 p += 1 // jump past #
-                
+
                 // switch color and maybe update palette
                 let color = nextIntArray(&p)
                 guard let index = color.first else {
                     // no more image data
                     break
                 }
-                
+
                 // more than one color value means we define the palette entry
                 if color.count >= 2 {
                     updatePaletteEntry(color)
                 }
-                
+
                 colorindex = index
                 continue
             }
-            
+
             // read pixel data for color at index
             let oldP = p
             readPixels(&p, colorindex)
-            
+
             // stop if there is no advancement
             if p <= oldP {
                 break
@@ -208,14 +208,14 @@ class SixelDcsHandler : DcsHandler {
         guard !invalid else { return }
         terminal.tdel?.createImageFromBitmap(source: terminal, bytes: &pixels, width: maxX, height: maxY)
     }
-    
+
     var palette = [Int: UInt32]()
     var pixels = [UInt8]()
     var x = 0
     var y = 0
     var maxX = 0
     var maxY = 0
-    
+
     func pctToByte (_ pct: Int) -> Int {
         let pct = max (0, min (pct, 100))
         return (pct &* 255) / 100;
@@ -232,7 +232,7 @@ class SixelDcsHandler : DcsHandler {
             palette [index] = UInt32 ((hls_to_rgb (hue: hue, lum: lum, sat: sat) & 0xffffff) << 8) | 0xff
             return
         }
-        
+
         if color.count >= 5 && color[1] == 2 {
             let index = color[0]
             let color: UInt32 = (UInt32(pctToByte(color[2])) << 24) | (UInt32(pctToByte(color[3])) << 16) | (UInt32(pctToByte(color[4])) << 8) | 0xff
@@ -251,7 +251,7 @@ class SixelDcsHandler : DcsHandler {
         while p < data.count && data[p] != poundChar && !invalid {
             let c = data[p]
             p += 1
-            
+
             switch c {
             case 33: // ! repeats the next sixel a number of times
                 guard let value = nextInt(&p) else {
@@ -271,14 +271,14 @@ class SixelDcsHandler : DcsHandler {
             case 36:
                 maxX = max (maxX, x)
                 x = 0
-                
+
             // (hyphen or minus sign) character moves the sixel "cursor" to the "beginning of the next line
             case 45:
                 guard y <= limits.maximumPixels - 6 else { reject(); return }
                 y += 6
                 maxX = max (maxX, x)
                 x = 0
-                
+
             case 63...126:
                 let sixel = Int(c) - 63
                 guard reps <= limits.maximumPixels - x else { reject(); return }
@@ -299,10 +299,10 @@ class SixelDcsHandler : DcsHandler {
                 }
                 guard validDimensions(max(maxX, x), maxY) else { reject(); return }
                 reps = 1
-                
+
             case 10, 13:
                 break // ignore newline
-                
+
             default:
                 break
             }
@@ -326,7 +326,7 @@ class SixelDcsHandler : DcsHandler {
         } else {
             rgba = transparent
         }
-        
+
         func write(sixel: Int) {
             guard x >= 0, x < maxX, y >= 0 else {
                 x = x &+ 1
@@ -344,15 +344,15 @@ class SixelDcsHandler : DcsHandler {
                 }
                 bits &= bits - 1
             }
-            
+
             x = x &+ 1
         }
-    
+
         var reps = 1
         while p < data.count && data[p] != poundChar && !invalid {
             let c = data[p]
             p += 1
-            
+
             switch c {
             case 33: // ! repeats the next sixel a number of times
                 guard let value = nextInt(&p) else {
@@ -367,12 +367,12 @@ class SixelDcsHandler : DcsHandler {
             // "$"  (dollar sign) character moves the sixel "cursor" to the "beginning of the current (same) line
             case 36:
                 x = 0
-                
+
             // (hyphen or minus sign) character moves the sixel "cursor" to the "beginning of the next line
             case 45:
                 y += 6
                 x = 0
-                
+
             case 63...126:
                 // Transparent padding changes the column but paints no pixels.
                 if c == 63 {
@@ -385,16 +385,16 @@ class SixelDcsHandler : DcsHandler {
                 }
                 // back to not repeating
                 reps = 1
-                
+
             case 10, 13:
                 break // ignore new line
-                
+
             default:
                 break
             }
         }
     }
-    
+
     // The following code is ported from libsixel:
     func sixelRgb (red: Int, green: Int, blue: Int) -> Int {
         (((red) << 16) + ((green) << 8) +  (blue))
@@ -429,7 +429,7 @@ class SixelDcsHandler : DcsHandler {
 
         /* https://wikimedia.org/api/rest_v1/media/math/render/svg/f6721b57985ad83db3d5b800dc38c9980eedde1d */
         min = dlum - dsat * (1.0 - c2) / 2.0
-        
+
         /* sixel hue color ring is roteted -120 degree from nowdays general one. */
         let nhue = (hue + 240) % 360;
         let dhue = Double(nhue)

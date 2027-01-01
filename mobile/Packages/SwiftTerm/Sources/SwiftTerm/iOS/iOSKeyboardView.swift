@@ -19,7 +19,7 @@ class KeyboardView: UIView {
         super.init (frame: frame)
         buildUI ()
     }
-    
+
     func clickAndSend (_ data: [UInt8])
     {
         #if os(iOS)
@@ -60,12 +60,12 @@ class KeyboardView: UIView {
     @objc func deleteKey (_ sender: AnyObject) { clickAndSend(EscapeSequences.cmdDelKey) }
 
     var views: [UIView] = []
-    
+
     func buildUI () {
         guard let terminalView else {
             return
         }
-        
+
         for x in views {
             x.removeFromSuperview()
         }
@@ -77,7 +77,7 @@ class KeyboardView: UIView {
         let ypadding = min(slotHeight * 0.1, 4.0)
         var x = 0.0
         var y = ypadding
-        
+
         func makeButton (_ txt: String, _ sel: Selector, img: String? = nil, isNormal: Bool = true) {
             let rect = CGRect(x: x, y: y, width: slotWidth-(xpadding*2), height: slotHeight-(ypadding*2))
             x += slotWidth
@@ -99,7 +99,7 @@ class KeyboardView: UIView {
             views.append(b)
             addSubview(b)
         }
-        
+
         for row in source {
             x = xpadding
             for key in row {
@@ -141,7 +141,7 @@ class KeyboardView: UIView {
             y += slotHeight
         }
     }
-    
+
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }

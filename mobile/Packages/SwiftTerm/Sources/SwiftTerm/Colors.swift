@@ -32,23 +32,23 @@ public class Color: Hashable {
     public var green: UInt16
     /// Blue component 0..65535
     public var blue: UInt16
-        
+
     // Kept internal: these are shared, mutable Color instances that Terminal
     // aliases directly; exposing them publicly would let a client mutation
     // corrupt colors process-wide
     static var defaultForeground = Color (red: 35389, green: 35389, blue: 35389)
     static var defaultBackground = Color (red: 0, green: 0, blue: 0)
-    
+
     public static func == (lhs: Color, rhs: Color) -> Bool {
         lhs.red == rhs.red && lhs.blue == rhs.blue && lhs.green == rhs.green
     }
-    
+
     public func hash(into hasher: inout Hasher) {
         hasher.combine(red)
         hasher.combine(green)
         hasher.combine(blue)
     }
-    
+
     /// A muted, Tango-inspired 16-color ANSI palette
     public static let paleColors: [Color] = [
         // dark colors
@@ -60,7 +60,7 @@ public class Color: Hashable {
         Color (red8: 0x75, green8: 0x50, blue8: 0x7b),
         Color (red8: 0x06, green8: 0x98, blue8: 0x9a),
         Color (red8: 0xd3, green8: 0xd7, blue8: 0xcf),
-        
+
         // bright colors
         Color (red8: 0x55, green8: 0x57, blue8: 0x53),
         Color (red8: 0xef, green8: 0x29, blue8: 0x29),
@@ -71,7 +71,7 @@ public class Color: Hashable {
         Color (red8: 0x34, green8: 0xe2, blue8: 0xe2),
         Color (red8: 0xee, green8: 0xee, blue8: 0xec)
     ]
-    
+
     /// The classic VGA 16-color ANSI palette
     public static let vgaColors: [Color] = [
         // dark colors
@@ -92,7 +92,7 @@ public class Color: Hashable {
         Color (red8: 85, green8: 255, blue8: 255),
         Color (red8: 255, green8: 255, blue8: 255),
     ]
-    
+
     /// The 16-color ANSI palette used by Apple's Terminal.app; this is the palette installed by default
     public static let terminalAppColors: [Color] = [
         Color (red8: 0, green8: 0, blue8: 0),
@@ -112,7 +112,7 @@ public class Color: Hashable {
         Color (red8: 20, green8: 240, blue8: 240),
         Color (red8: 233, green8: 235, blue8: 235),
     ]
-    
+
     /// The 16-color ANSI palette used by xterm
     public static let xtermColors: [Color] = [
         Color (red8: 0, green8: 0, blue8: 0),
@@ -132,7 +132,7 @@ public class Color: Hashable {
         Color (red8: 0, green8: 255, blue8: 255),
         Color (red8: 255, green8: 255, blue8: 255),
     ]
-    
+
     /// An alternative default 16-color ANSI palette
     public static let defaultInstalledColors: [Color] = [
         Color (red8: 0, green8: 0, blue8: 0),
@@ -152,7 +152,7 @@ public class Color: Hashable {
         Color (red8: 0, green8: 229, blue8: 229),
         Color (red8: 229, green8: 229, blue8: 229),
     ]
-    
+
     static func setupDefaultAnsiColors(initialColors: [Color],
                                        strategy: Ansi256PaletteStrategy = .xterm,
                                        backgroundColor: Color? = nil,
@@ -322,7 +322,7 @@ public class Color: Hashable {
             return UInt16(clamped * 255.0 + 0.5)
         }
     }
-    
+
     /// Constructs a color from 8-bit component values (0...255); values above 255 are clamped
     public init(red8: UInt16, green8: UInt16, blue8: UInt16)
     {
@@ -349,7 +349,7 @@ public class Color: Hashable {
         self.green = green
         self.blue = blue
     }
-    
+
     func formatAsXcolor () -> String
     {
         let rs = String(format:"%04x", red)
@@ -424,7 +424,7 @@ public class Color: Hashable {
             }
             return (ret, count)
         }
-        
+
         func makeColor (_ r: UInt16, _ g: UInt16, _ b: UInt16, scale: Int) -> Color?
         {
             switch scale {
@@ -444,7 +444,7 @@ public class Color: Hashable {
                 return nil
             }
         }
-        
+
         // Parse #XXX, #XXXXXX, #XXXXXXXXX color
         if data.first == UInt8 (ascii: "#") {
             let count = data.endIndex-(data.startIndex+1)
@@ -475,16 +475,16 @@ public class Color: Hashable {
             default:
                 break
             }
-            
+
         } else if data.starts(with: [UInt8(ascii:"r"), UInt8(ascii:"g"), UInt8(ascii:"b"), UInt8(ascii:":")]) {
             // Parses rgb:X/X/X rgb:XX/XX/XX/XX, rgb:XXX/XXX/XXX, rgb:XXXX/XXXX/XXXX
             var nidx = data.startIndex + 4
             let (r, rlen) = parseHex (data, &nidx)
             let (g, glen) = parseHex (data, &nidx)
             let (b, blen) = parseHex (data, &nidx)
-            
+
             return makeColor (r, g, b, scale: max (rlen, max (glen, blen)))
         }
         return nil
-    }    
+    }
 }

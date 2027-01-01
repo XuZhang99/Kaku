@@ -1,6 +1,6 @@
 //
 //  MacCaretView.swift
-//  
+//
 // Implements the caret in the Mac caret view
 // TODO: looks like I can kill sub now. unless it can be used to draw a border when out of focus
 //
@@ -28,7 +28,7 @@ class CaretView: NSView, CALayerDelegate {
             updateCursorStyle()
         }
     }
-    
+
     public init (frame: CGRect, cursorStyle: CursorStyle, terminal: TerminalView)
     {
         self.terminal = terminal
@@ -51,7 +51,7 @@ class CaretView: NSView, CALayerDelegate {
         layer.backgroundColor = NSColor.clear.cgColor
         return layer
     }
-    
+
     func setText (ch: CharData) {
         glyphColumnWidth = max(1, Int(ch.width))
         let hideBlinkingText = terminal?.textBlinkVisible == false
@@ -72,13 +72,13 @@ class CaretView: NSView, CALayerDelegate {
 
         setNeedsDisplay(bounds)
     }
-    
+
     var style: CursorStyle {
         didSet {
             updateCursorStyle ()
         }
     }
-    
+
     func updateCursorStyle () {
         let canBlink = !tracksFocus || (terminal?.hasFocus ?? true)
         switch style {
@@ -89,7 +89,7 @@ class CaretView: NSView, CALayerDelegate {
         }
         updateView ()
     }
-    
+
     func updateAnimation (to: Bool) {
         layer?.removeAllAnimations()
         self.layer?.opacity = 1
@@ -104,14 +104,14 @@ class CaretView: NSView, CALayerDelegate {
             layer?.add(anim, forKey: #keyPath (CALayer.opacity))
         }
     }
-    
+
     func disableAnimations () {
         layer?.removeAllAnimations()
         layer?.opacity = 1
     }
-    
+
     public var defaultCaretColor = NSColor.selectedControlColor
-    
+
     public var caretColor: NSColor = NSColor.selectedControlColor {
         didSet {
             bgColor = caretColor.cgColor
@@ -135,14 +135,14 @@ class CaretView: NSView, CALayerDelegate {
     func updateView() {
         setNeedsDisplay(bounds)
     }
-    
+
     func draw(_ layer: CALayer, in context: CGContext) {
         drawCursor (in: context, hasFocus: tracksFocus ? (terminal?.hasFocus ?? true) : true)
     }
-    
+
     override func draw(_ dirtyRect: NSRect) {
     }
-    
+
     override func hitTest(_ point: NSPoint) -> NSView? {
         // we do not want to steal hits, let the terminal view take them
         return nil

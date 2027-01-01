@@ -1,6 +1,6 @@
 //
 //  File.swift
-//  
+//
 //
 //  Created by Miguel de Icaza on 4/16/23.
 //
@@ -21,7 +21,7 @@ extension CaretView {
         context.setFillColor(TTColor.clear.cgColor)
         context.fill ([bounds])
         let cursorColor = terminal.effectiveCaretColor
-        
+
         if !hasFocus {
             context.setStrokeColor(cursorColor.cgColor)
             context.setLineWidth(3)
@@ -43,7 +43,7 @@ extension CaretView {
         let lineDescent = CTFontGetDescent(terminal.fontSet.normal)
         let lineLeading = CTFontGetLeading(terminal.fontSet.normal)
         let yOffset = ceil(lineDescent+lineLeading)
-        
+
         guard style == .steadyBlock || style  == .blinkBlock else {
             return
         }

@@ -65,7 +65,7 @@ public protocol LocalProcessTerminalViewDelegate: AnyObject {
  * subclass this and override the methods
  */
 open class LocalProcessTerminalView: TerminalView, TerminalViewDelegate, LocalProcessDelegate {
-    
+
     public internal(set) var process: LocalProcess!
 
     public override init (frame: CGRect)
@@ -92,12 +92,12 @@ open class LocalProcessTerminalView: TerminalView, TerminalViewDelegate, LocalPr
         terminalDelegate = self
         process = LocalProcess (delegate: self)
     }
-    
+
     /**
      * The `processDelegate` is used to deliver messages and information relevant t
      */
     public weak var processDelegate: LocalProcessTerminalViewDelegate?
-    
+
     /**
      * This method is invoked to notify the client of the new columsn and rows that have been set by the UI
      */
@@ -107,10 +107,10 @@ open class LocalProcessTerminalView: TerminalView, TerminalViewDelegate, LocalPr
         }
         var size = getWindowSize()
         let _ = PseudoTerminalHelpers.setWinSize(masterPtyDescriptor: process.childfd, windowSize: &size)
-        
+
         processDelegate?.sizeChanged (source: self, newCols: newCols, newRows: newRows)
     }
-    
+
     public func clipboardCopy(source: TerminalView, content: Data) {
         if let str = String (bytes: content, encoding: .utf8) {
             let pasteBoard = NSPasteboard.general
@@ -118,14 +118,14 @@ open class LocalProcessTerminalView: TerminalView, TerminalViewDelegate, LocalPr
             pasteBoard.writeObjects([str as NSString])
         }
     }
-    
+
     public func clipboardRead(source: TerminalView) -> Data? {
         guard let str = NSPasteboard.general.string(forType: .string) else {
             return nil
         }
         return str.data(using: .utf8)
     }
-    
+
     /**
      * Invoke this method to notify the processDelegate of the new title for the terminal window
      */
@@ -153,7 +153,7 @@ open class LocalProcessTerminalView: TerminalView, TerminalViewDelegate, LocalPr
     {
         process.send (data: data)
     }
-    
+
     /**
      * Use this method to toggle the logging of data coming from the host, or pass nil to stop
      */
@@ -161,7 +161,7 @@ open class LocalProcessTerminalView: TerminalView, TerminalViewDelegate, LocalPr
     {
         process.setHostLogging (directory: directory)
     }
-    
+
     /// Implementation of the TerminalViewDelegate method
     open func scrolled(source: TerminalView, position: Double) {
         // noting
@@ -170,7 +170,7 @@ open class LocalProcessTerminalView: TerminalView, TerminalViewDelegate, LocalPr
     open func rangeChanged(source: TerminalView, startY: Int, endY: Int) {
         //
     }
-    
+
     /**
      * Launches a child process inside a pseudo-terminal.
      * - Parameter executable: The executable to launch inside the pseudo terminal, defaults to /bin/bash
@@ -200,14 +200,14 @@ open class LocalProcessTerminalView: TerminalView, TerminalViewDelegate, LocalPr
     open func processTerminated(_ source: LocalProcess, exitCode: Int32?) {
         processDelegate?.processTerminated(source: self, exitCode: exitCode)
     }
-    
+
     /**
      * Implements the LocalProcessDelegate.dataReceived method
      */
     open func dataReceived(slice: ArraySlice<UInt8>) {
         feed (byteArray: slice)
     }
-    
+
     /**
      * Implements the LocalProcessDelegate.getWindowSize method
      */

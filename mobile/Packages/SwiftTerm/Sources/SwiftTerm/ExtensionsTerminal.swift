@@ -1,6 +1,6 @@
 //
 //  File.swift
-//  
+//
 //
 //  Created by Miguel de Icaza on 4/17/21.
 //
@@ -12,16 +12,16 @@ extension ArraySlice where Element == UInt8 {
         var k = 0
         for char in string {
             guard k < count else { return false }
-            
+
             if self[startIndex+k] != char.asciiValue {
                 return false
             }
-            
+
             k += 1
         }
         return true
     }
-    
+
     func debugString(from: Int, to: Int) -> String {
         var nullTerminated = [UInt8](self[from..<to])
         nullTerminated.append(0)
@@ -44,7 +44,7 @@ extension Array where Element == UInt8 {
               contains(first) else {
             return
         }
-        
+
         // we can do work on ascii sequences
         guard from.allSatisfy({ $0.asciiValue != nil }),
               to.allSatisfy({ $0.asciiValue != nil }) else {
@@ -52,7 +52,7 @@ extension Array where Element == UInt8 {
         }
         let array1 = from.map({ $0.asciiValue! })
         let array2 = to.map({ $0.asciiValue! })
-        
+
         // we just do naive search and replace on byte level
         var k = 0
         while k + array1.count <= count {

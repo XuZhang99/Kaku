@@ -12,7 +12,7 @@ import Foundation
 /// information about the font to use as well as decorations on the text
 public struct CharacterStyle : OptionSet, Hashable {
     public let rawValue: UInt8
-    
+
     /**
      * Constructs a character attribute from a raw value.
      */
@@ -20,7 +20,7 @@ public struct CharacterStyle : OptionSet, Hashable {
     {
         self.rawValue = rawValue
     }
-    
+
     /**
      * Constructs the CharacterStyle from a CharData.attribute that encodes the foreground, background and flags
      */
@@ -28,7 +28,7 @@ public struct CharacterStyle : OptionSet, Hashable {
     {
         rawValue = UInt8 ((attribute >> 18) & 0xff)
     }
-    
+
     /// Empty style
     public static let none = CharacterStyle ([])
     /// Use a bold font
@@ -73,17 +73,17 @@ public struct Attribute: Equatable, Hashable {
         /// we reserve two values "defaultForeground" and "defaultBackground" that
         /// indicate that the terminal can pick the right values for those.
         case ansi256(code: UInt8)
-        
+
         /// This means that the color has been configured to be a 24-bit true color
         /// and has 8 bits for red, green and blue
         case trueColor(red: UInt8, green: UInt8, blue: UInt8)
-        
+
         /// Indicates that the cell uses the default foreground color
         case defaultColor
-        
+
         /// Indicates that the cell uses teh default backgrond color (also used as the inverse color)
         case defaultInvertedColor
-        
+
         public static func ==(lhs: Color, rhs: Color) -> Bool
         {
             switch (lhs, rhs) {
@@ -100,11 +100,11 @@ public struct Attribute: Equatable, Hashable {
             }
         }
     }
-    
+
     /// The empty attribute is configured to be use the defaultColor for the foreground, and the
     /// defaultInvertedColor for the background and an emptu style
     public static let empty = Attribute (fg: .defaultColor, bg: .defaultInvertedColor, style: .none)
-    
+
     /// Foreground and background colors
     public private(set) var fg, bg: Color
     // The cell attributes
@@ -113,7 +113,7 @@ public struct Attribute: Equatable, Hashable {
     public private(set) var underlineStyle: UnderlineStyle = .none
     /// Optional underline color
     public private(set) var underlineColor: Color? = nil
-    
+
     public static func ==(lhs: Attribute, rhs: Attribute) -> Bool
     {
         lhs.style == rhs.style &&
@@ -122,18 +122,18 @@ public struct Attribute: Equatable, Hashable {
             lhs.underlineStyle == rhs.underlineStyle &&
             lhs.underlineColor == rhs.underlineColor
     }
-    
+
     // Returns an attribute with just the colors
     func justColor () -> Attribute
     {
         Attribute (fg: fg, bg: bg, style: .none, underlineStyle: .none, underlineColor: underlineColor)
     }
-    
+
     // Temporary, longer term in Attribute we will add a proper encoding
     func toSgr () -> String
     {
         var result = "0"
-        
+
         if style.contains(.bold) {
             result += ";1"
         }
@@ -149,7 +149,7 @@ public struct Attribute: Equatable, Hashable {
         if style.contains (.invisible) {
             result += ";8"
         }
-        
+
         switch fg {
         case .ansi256(let c):
             if c > 16 {
@@ -194,12 +194,12 @@ public struct TinyAtom {
     private static var map: [UInt16:Any] = [:]
     private static var lastUsed: UInt16 = 0
     static let empty = TinyAtom (code: 0)
-   
+
     private init(code: UInt16)
     {
         self.code = code
     }
-    
+
     /// Creates a caller-owned TinyAtom for the specified value, or returns nil if no codes remain.
     ///
     /// The caller must call ``release()`` when the atom is no longer in use. Use
@@ -217,7 +217,7 @@ public struct TinyAtom {
         map [code] = value
         return TinyAtom (code: code)
     }
-    
+
     public static func release(code: UInt16) {
         release(codes: [code])
     }
@@ -237,7 +237,7 @@ public struct TinyAtom {
             map.removeValue(forKey: code)
         }
     }
-    
+
     /// Returns the target for the TinyAtom
     public var target: Any? {
         get {
@@ -270,24 +270,24 @@ public struct CharData: CustomDebugStringConvertible {
         } else {
             ch = "?"
         }
-        
+
         return "CharData: \(code) \(ch)"
     }
-    
+
     static let maxRune = 1 << 22
 
     static let defaultAttr = Attribute(fg: .defaultColor, bg: .defaultColor, style: .none)
     static let invertedAttr = Attribute(fg: .defaultInvertedColor, bg: .defaultInvertedColor, style: .none)
-    
+
     // Contains a rune, or a pointer into a Grapheme Cluster
     var code: Int32
-    
+
     ///Contains the number of columns used by the `Character` stored in this `CharData` on the screen.
     public private(set) var width: Int8
-    
+
     // This contains an assigned key
     var payload: TinyAtom
-    
+
     // Kept in the byte that previously existed only for alignment, so OSC 133
     // semantic metadata does not increase the size of a terminal cell.
     private var semanticContentCode: UInt8
@@ -336,10 +336,10 @@ public struct CharData: CustomDebugStringConvertible {
         // as `.none` rather than trapping.
         (SemanticContentCode(rawValue: semanticContentCode) ?? .none).content
     }
-    
+
     /// The color and character attributes for the cell
     public var attribute: Attribute
-    
+
     /// Initializes a new instance of the CharData structure with the provided attribute and code.
     /// Use `Terminal.makeCharData` for Character-based construction.
     /// - Parameter attribute: an attribute containing the color and style attributes for the cell
@@ -353,7 +353,7 @@ public struct CharData: CustomDebugStringConvertible {
         payload = TinyAtom.empty
         semanticContentCode = 0
     }
-    
+
     init (attribute: Attribute, scalar: UnicodeScalar, size: Int8 = 1) {
         self.init(attribute: attribute, code: Int32(scalar.value), size: size)
     }
@@ -363,7 +363,7 @@ public struct CharData: CustomDebugStringConvertible {
     {
         self.init(attribute: attribute, code: 0, size: 1)
     }
-    
+
     public var isSimpleRune: Bool {
         get {
             return code < CharData.maxRune
@@ -379,21 +379,21 @@ public struct CharData: CustomDebugStringConvertible {
     mutating func setSemanticContent(_ content: SemanticContent) {
         semanticContentCode = SemanticContentCode(content).rawValue
     }
-    
+
     public func getPayload () -> Any?
     {
          payload.target
     }
-    
+
     public var hasPayload: Bool {
         get {
             return payload.code != 0
         }
     }
-    
+
     /// The `Null` character can be used when filling up parts of the screeb
     public static var Null : CharData = CharData (attribute: defaultAttr)
-    
+
     /// Updates the contents of this CharData with a new code.
     /// - Parameter code: the new character code that will be stored
     /// - Paramerter size: the number of fixed sized columns this character will take on the screen
@@ -402,7 +402,7 @@ public struct CharData: CustomDebugStringConvertible {
         self.code = code
         width = Int8 (size)
     }
-    
+
     /// Use this method to retrieve the Character stored in the CharData
     /// For extended grapheme clusters use `Terminal.getCharacter(for:)`.
     public func getCharacter () -> Character
@@ -417,18 +417,18 @@ public struct CharData: CustomDebugStringConvertible {
 
 #if !(os(iOS) || os(visionOS) || os(macOS) || os(visionOS))
 public class TTImage {
-    
+
 }
 #endif
 
 /// Represents an image that can be attached to a
 public class ImageCell {
     let image: TTImage
-    
+
     // cell size
     var width: Int?
     var height: Int?
-    
+
     public init(_ image: TTImage) {
         self.image = image
     }

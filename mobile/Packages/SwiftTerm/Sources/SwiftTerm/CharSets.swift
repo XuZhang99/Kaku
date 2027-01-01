@@ -10,14 +10,14 @@ import Foundation
 
 class CharSets {
     public static let all: [UInt8:[UInt8:String]] = initAll ()
-    
+
     // This is the "B" charset, null
     public static var defaultCharset: [UInt8:String]? = nil
-    
+
     static func initAll () -> [UInt8:[UInt8:String]]
     {
         var all: [UInt8:[UInt8:String]] = [:]
-        
+
         //
         // DEC Special Character and Line Drawing Set.
         // Reference: http://vt100.net/docs/vt102-ug/table5-13.html
@@ -61,10 +61,10 @@ class CharSets {
             Character("}").asciiValue!: "\u{00a3}", // '£{'
             Character("~").asciiValue!: "\u{00b7}"  // '·'
         ]
-        
+
         // (DEC Alternate character ROM special graphics)
         all [Character("2").asciiValue!] = all [Character("0").asciiValue!]
-        
+
         /**
          * British character set
          * ESC (A
@@ -73,13 +73,13 @@ class CharSets {
         all [Character("A").asciiValue!] = [
             Character("#").asciiValue!: "£"
         ]
-        
+
         /**
          * United States character set
          * ESC (B
          */
         all [Character("B").asciiValue!] = [:]
-        
+
         /**
         * Dutch character set
         * ESC (4
@@ -96,7 +96,7 @@ class CharSets {
             Character("}").asciiValue!: "¼",
             Character("~").asciiValue!: "´"
         ]
-        
+
         /**
          * Finnish character set
          * ESC (C or ESC (5
@@ -131,7 +131,7 @@ class CharSets {
             Character("}").asciiValue!: "è",
             Character("~").asciiValue!: "¨"
         ]
-        
+
         /**
          * French Canadian character set
          * ESC (Q
@@ -149,7 +149,7 @@ class CharSets {
             Character("}").asciiValue!: "è",
             Character("~").asciiValue!: "û"
         ]
-        
+
         /**
          * German character set
          * ESC (K
@@ -165,7 +165,7 @@ class CharSets {
             Character("}").asciiValue!: "ü",
             Character("~").asciiValue!: "ß"
         ]
-        
+
         /**
          * Italian character set
          * ESC (Y
@@ -183,7 +183,7 @@ class CharSets {
             Character("}").asciiValue!: "è",
             Character("~").asciiValue!: "ì"
         ]
-    
+
         /**
          * Norwegian/Danish character set
          * ESC (E or ESC (6
@@ -202,7 +202,7 @@ class CharSets {
             Character("~").asciiValue!: "ü"
         ]
         all [Character("E").asciiValue!] = all [Character("6").asciiValue!]
-        
+
         /**
          * Spanish character set
          * ESC (Z
@@ -237,7 +237,7 @@ class CharSets {
             Character("~").asciiValue!: "ü"
         ]
         all [Character("H").asciiValue!] = all [Character("7").asciiValue!]
-        
+
         /**
          * Swiss character set
          * ESC (=

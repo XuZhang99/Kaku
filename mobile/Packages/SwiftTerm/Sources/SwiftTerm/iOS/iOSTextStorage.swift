@@ -94,7 +94,7 @@ import UIKit
 class TextPosition: UITextPosition {
   // UITextInput communicates text ranges with NSRange-style UTF-16 offsets.
   let offset: Int
-  
+
   init(offset: Int) {
     self.offset = offset
   }
@@ -109,7 +109,7 @@ extension TextPosition {
 class TextRange: UITextRange {
   let startPosition: TextPosition
   let endPosition: TextPosition
-  
+
   init(from: TextPosition, to: TextPosition) {
     let start, end: TextPosition
     if from.offset < to.offset {
@@ -122,7 +122,7 @@ class TextRange: UITextRange {
     self.startPosition = start
     self.endPosition = end
   }
-  
+
   init(from: TextPosition, maxOffset: Int, in baseString: String) {
     if maxOffset >= 0 {
       self.startPosition = from
@@ -134,23 +134,23 @@ class TextRange: UITextRange {
       self.startPosition = TextPosition(offset: begin)
     }
   }
-  
+
   override var start: UITextPosition {
     return startPosition
   }
-  
+
   override var end: UITextPosition {
     return endPosition
   }
-  
+
   override var isEmpty: Bool {
     return startPosition.offset >= endPosition.offset
   }
-  
+
   func fullRange(in baseString: String) -> Range<String.Index> {
     return baseString.textInputRange(startUTF16Offset: startPosition.offset, endUTF16Offset: endPosition.offset)
   }
-  
+
   var length: Int {
     return endPosition.offset - startPosition.offset
   }
@@ -166,23 +166,23 @@ class TextSelectionRect: UITextSelectionRect {
   let _rect: CGRect
   let _containsStart: Bool
   let _containsEnd: Bool
-  
+
   override var writingDirection: NSWritingDirection {
     return .leftToRight
   }
-  
+
   override var isVertical: Bool {
     return false
   }
-  
+
   override var rect: CGRect {
     return _rect
   }
-  
+
   override var containsStart: Bool {
     return _containsStart
   }
-  
+
   override var containsEnd: Bool {
     return _containsEnd
   }

@@ -1,6 +1,6 @@
 //
 //  Line.swift
-//  
+//
 //
 //  Created by Miguel de Icaza on 3/13/20.
 //
@@ -12,7 +12,7 @@ struct LineFragment {
     var line: Int
     var location: Int
     var length: Int
-    
+
     static func newLine (line: Int) -> LineFragment
     {
         LineFragment(text: "\n", line: line, location: -1, length: 1)
@@ -21,26 +21,26 @@ struct LineFragment {
 
 class Line : CustomDebugStringConvertible {
     var fragments: [LineFragment] = []
-    
+
     public init ()
     {
     }
-    
+
     // gets the line number of the first fragment
     var startLine: Int? {
         get {
             return fragments.first?.line ?? nil
         }
     }
-    
+
     var startLocation: Int? {
         get {
             fragments.first?.location ?? nil
         }
     }
-    
+
     private(set) var length: Int = 0
-    
+
     public var debugDescription: String {
         get {
             if fragments.count == 0 {
@@ -58,13 +58,13 @@ class Line : CustomDebugStringConvertible {
             return result
         }
     }
-    
+
     func add (fragment: LineFragment)
     {
         fragments.append(fragment)
         length += fragment.length
     }
-    
+
     func toString () -> String
     {
         var result = ""
@@ -73,7 +73,7 @@ class Line : CustomDebugStringConvertible {
         }
         return result
     }
-    
+
     func getFragmentIndex (forPosition: Int) -> Int
     {
         var count = 0
@@ -85,9 +85,9 @@ class Line : CustomDebugStringConvertible {
         }
         return fragments.count - 1
     }
-    
+
     subscript (idx: Int) -> LineFragment {
         return fragments [idx]
     }
-    
+
 }

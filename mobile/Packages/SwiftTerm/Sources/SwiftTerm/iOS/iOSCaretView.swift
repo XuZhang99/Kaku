@@ -26,7 +26,7 @@ class CaretView: UIView {
             updateCursorStyle()
         }
     }
-    
+
     public init (frame: CGRect, cursorStyle: CursorStyle, terminal: TerminalView)
     {
         style = cursorStyle
@@ -37,15 +37,15 @@ class CaretView: UIView {
         isUserInteractionEnabled = false
         updateView()
     }
-    
+
     @objc func foreground () {
         updateCursorStyle()
     }
-    
+
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
-    
+
     var style: CursorStyle {
         didSet {
             updateCursorStyle ()
@@ -57,7 +57,7 @@ class CaretView: UIView {
             updateCursorStyle()
         }
     }
-    
+
     override func didMoveToWindow() {
         if window != nil {
             NotificationCenter.default.addObserver(self, selector: #selector(foreground), name: NSNotification.Name(rawValue: UIApplication.willEnterForegroundNotification.rawValue), object: nil)
@@ -66,7 +66,7 @@ class CaretView: UIView {
         }
         updateCursorStyle ();
     }
-    
+
     func updateAnimation (to: Bool) {
         layer.removeAllAnimations()
         self.layer.opacity = 1
@@ -84,7 +84,7 @@ class CaretView: UIView {
             })
         }
     }
-    
+
     func setText (ch: CharData) {
         glyphColumnWidth = max(1, Int(ch.width))
         let hideBlinkingText = terminal?.textBlinkVisible == false
@@ -104,7 +104,7 @@ class CaretView: UIView {
         ctline = CTLineCreateWithAttributedString(res)
         setNeedsDisplay(bounds)
     }
-    
+
     func updateCursorStyle () {
         let canBlink = !tracksFocus || (superview?.isFirstResponder ?? true)
         switch style {
@@ -115,14 +115,14 @@ class CaretView: UIView {
         }
         updateView()
     }
-    
+
     func disableAnimations() {
         layer.removeAllAnimations()
         layer.opacity = 1
     }
-    
+
     public var defaultCaretColor = UIColor.gray
-    
+
     public var caretColor: UIColor = UIColor.gray {
         didSet {
             bgColor = caretColor.cgColor

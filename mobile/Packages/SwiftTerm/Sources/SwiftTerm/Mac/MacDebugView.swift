@@ -1,6 +1,6 @@
 //
 //  File.swift
-//  
+//
 //
 //  Created by Miguel de Icaza on 3/22/20.
 //
@@ -14,11 +14,11 @@ public class TerminalDebugView: NSView {
     var font = NSFont(name: "Lucida Sans Typewriter", size: 8) ?? NSFont(name: "Courier", size: 8)!
     var height: CGFloat
     var dbg: NSTextField
-    
+
     func computeCellDimensions () -> CGRect
     {
         let line = CTLineCreateWithAttributedString (NSAttributedString (string: "W", attributes: [NSAttributedString.Key.font: font]))
-        
+
         return CTLineGetBoundsWithOptions(line, .useOpticalBounds)
     }
 
@@ -27,12 +27,12 @@ public class TerminalDebugView: NSView {
         setNeedsDisplay(frame)
         dbg.stringValue = "x: \(terminal.buffer.x) y: \(terminal.buffer.y) yDisp: \(terminal.buffer.yDisp) yBase: \(terminal.buffer.yBase) clc: \(terminal.buffer.lines.getArray().count) startIndex: \(terminal.buffer.lines.getStartIndex())"
     }
-    
+
     public init (frame: CGRect, terminal: TerminalView)
     {
         self.terminalView = terminal
         dbg = NSTextField(frame: NSRect (x: 0, y: 8, width: frame.width, height: 14))
-        
+
         dbg.font = font
         dbg.stringValue = "WAITING"
         self.terminal = terminal.getTerminal()
@@ -42,16 +42,16 @@ public class TerminalDebugView: NSView {
         height = computeCellDimensions ().height
         addSubview(dbg)
     }
-    
+
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
-    
+
     func getDebugString (line _line: BufferLine?, cols: Int, prefix: String = "", hilight: Bool, col: Int) -> NSAttributedString
     {
         let res = NSMutableAttributedString ()
         var attr = Attribute.empty
-        
+
         let nsattr: [NSAttributedString.Key:Any] = [
             .font: font,
             .foregroundColor: NSColor.black,
@@ -63,7 +63,7 @@ public class TerminalDebugView: NSView {
             .foregroundColor: NSColor.red,
             .backgroundColor: NSColor.black
         ]
-        
+
         if hilight {
             print ("here")
         }
@@ -89,18 +89,18 @@ public class TerminalDebugView: NSView {
         res.append (NSAttributedString(string: str, attributes: nsattr))
         return res
     }
-    
+
     public override func draw(_ dirtyRect: NSRect) {
         NSColor.white.set ()
         bounds.fill()
-        
+
         //print ("Dirty rect is: \(dirtyRect)")
         NSColor.black.set ()
         guard let context = NSGraphicsContext.current?.cgContext else {
             return
         }
         context.saveGState()
-        
+
         let baseLine = frame.height - height
         let debugBuffer = terminal.buffer
         for y in 0..<debugBuffer.lines.maxLength {
@@ -109,7 +109,7 @@ public class TerminalDebugView: NSView {
             let yb   = y == debugBuffer.yBase ? "B" : " "
             let istr = String (format: "%03d", y)
             let cstr = String (format: "%03d", debugBuffer.lines.debugGetCyclicIndex(y))
-            
+
             let attrLine = getDebugString(line: debugBuffer.lines.getArray() [y], cols: terminal.cols, prefix: "[\(istr):\(cstr)]\(flag)\(yb)", hilight: false, col: debugBuffer.x)
             let ctline = CTLineCreateWithAttributedString(attrLine)
             CTLineDraw(ctline, context)

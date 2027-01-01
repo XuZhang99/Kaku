@@ -152,7 +152,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         let bold: NSFont
         let italic: NSFont
         let boldItalic: NSFont
-        
+
         static var defaultFont: NSFont {
             if #available(macOS 10.15, *)  {
                 return NSFont.monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
@@ -160,7 +160,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
                 return NSFont(name: "Menlo Regular", size: NSFont.systemFontSize) ?? NSFont(name: "Courier", size: NSFont.systemFontSize)!
             }
         }
-        
+
         public init(font baseFont: NSFont, fontSize: CGFloat? = nil) {
             self.normal = baseFont
             self.bold = NSFontManager.shared.convert(baseFont, toHaveTrait: [.boldFontMask])
@@ -180,12 +180,12 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
             return normal.underlineThickness
         }
     }
-    
+
     /**
      * The delegate that the TerminalView uses to interact with its hosting
      */
     public weak var terminalDelegate: TerminalViewDelegate?
-    
+
     /// If true, the caret view will show different shapes depending on the focus
     /// otherwise, it will behave like it is focused
     public var caretViewTracksFocus: Bool {
@@ -302,19 +302,19 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
     /// programmatically (see `SelectionService`).
     public var selection: SelectionService!
     private var scroller: NSScroller!
-    
+
     // Attribute dictionary, maps a console attribute (color, flags) to the corresponding dictionary
     // of attributes for an NSAttributedString
     var attributes: [Attribute: [NSAttributedString.Key:Any]] = [:]
     var urlAttributes: [Attribute: [NSAttributedString.Key:Any]] = [:]
-    
-    
+
+
     // Cache for the colors in the 0..255 range
     var colors: [NSColor?] = Array(repeating: nil, count: 256)
     var trueColors: [Attribute.Color:NSColor] = [:]
     var transparent = TTColor.transparent ()
     var isBigSur = true
-    
+
     /// This flag is automatically set to true after the initializer is called, if running on a system older than BigSur.
     /// Starting with BigSur any screen updates will invoke the draw() method with the whole region, regardless
     /// of how much changed.   Setting this to true, will disable this OS behavior, setting it to false, will keep
@@ -341,7 +341,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
             selectNone()
         }
     }
-    
+
     public init(frame: CGRect, font: NSFont?) {
         self.fontSet = FontSet (font: font ?? FontSet.defaultFont)
 
@@ -366,14 +366,14 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         super.init (frame: frame)
         setup()
     }
-    
+
     public required init? (coder: NSCoder)
     {
         self.fontSet = FontSet (font: FontSet.defaultFont)
         super.init (coder: coder)
         setup()
     }
-    
+
     private func setup()
     {
         wantsLayer = true
@@ -601,19 +601,19 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         }
 #endif
     }
-    
+
     func startDisplayUpdates ()
     {
         // Not used on Mac
     }
-    
+
     func suspendDisplayUpdates()
     {
         // Not used on Mac
     }
-    
+
     var becomeKeyObserver, resignKeyObserver: NSObjectProtocol?
-    
+
     deinit {
         stopWindowMouseMovedFallback()
         if let becomeKeyObserver {
@@ -625,7 +625,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         progressReportTimer?.invalidate()
         stopTextBlinking()
     }
-    
+
     func setupFocusNotification() {
         becomeKeyObserver = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: nil) { [unowned self] notification in
             self.caretView.updateCursorStyle()
@@ -697,7 +697,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         progressBarView?.apply(state: report.state, progress: resolvedProgress)
         resetProgressReportTimer()
     }
-    
+
     func setupOptions ()
     {
         setupOptions (width: getEffectiveWidth (size: bounds.size), height: bounds.height)
@@ -706,7 +706,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
 
     /// This controls whether the backspace should send ^? or ^H, the default is ^?
     public var backspaceSendsControlH: Bool = false
-    
+
     var _nativeFg, _nativeBg: TTColor!
     var settingFg = false, settingBg = false
     /**
@@ -745,7 +745,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
             settingBg = false
         }
     }
-    
+
     /**
      * Opacity of the terminal's default background, in the 0...1 range (values are clamped).
      *
@@ -800,7 +800,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
             queuePendingDisplay()
         }
     }
-    
+
     /// Controls the color for the caret
     public var caretColor: NSColor {
         get { caretView.caretColor }
@@ -850,7 +850,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
     {
         window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 1
     }
-    
+
     @objc
     func scrollerActivated ()
     {
@@ -930,15 +930,15 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         self.nativeForegroundColor = NSColor.textColor
         self.nativeBackgroundColor = NSColor.textBackgroundColor
     }
-    
+
     open func bufferActivated(source: Terminal) {
         updateScroller ()
     }
-    
+
     open func send(source: Terminal, data: ArraySlice<UInt8>) {
         terminalDelegate?.send (source: self, data: data)
     }
-        
+
     private var scrollerWidth: CGFloat {
         NSScroller.scrollerWidth(for: .regular, scrollerStyle: scrollerStyle)
     }
@@ -959,20 +959,20 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
     {
         max(0, size.width - reservedScrollerWidth)
     }
-    
+
     open func scrolled(source terminal: Terminal, yDisp: Int) {
         //selectionView.notifyScrolled(source: terminal)
         updateScroller()
         terminalDelegate?.scrolled(source: self, position: scrollPosition)
     }
-    
+
     open func linefeed(source: Terminal) {
         // Preserve manual selection while output is streaming when mouse reporting is disabled.
         if allowMouseReporting {
             selection.selectNone()
         }
     }
-    
+
     /// This vaiable controls whether mouse events are sent to the application running under the
     /// terminal if it has requested the data.   This poses a problem for selection, so users
     /// need a way of toggling this behavior.
@@ -1004,17 +1004,17 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
     {
         debug?.update()
     }
-    
+
     func updateScroller () {
         scroller.isEnabled = canScroll
         scroller.doubleValue = scrollPosition
         scroller.knobProportion = scrollThumbsize
     }
-    
+
     var userScrolling = false
 
     override open func viewWillDraw() {
-        
+
         // Starting with BigSur, it looks like even sending one pixel to be redrawn will trigger
         // a call to draw() for the whole surface
         if disableFullRedrawOnAnyChanges {
@@ -1028,12 +1028,12 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         super.setNeedsDisplay(invalidRect)
     }
     #endif
-    
+
     func getCurrentGraphicsContext () -> CGContext?
     {
         NSGraphicsContext.current?.cgContext
     }
-    
+
     override public func draw (_ dirtyRect: NSRect) {
 #if canImport(MetalKit)
         if metalView != nil {
@@ -1045,12 +1045,12 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         }
         drawTerminalContents (dirtyRect: dirtyRect, context: currentContext, bufferOffset: terminal.displayBuffer.yDisp)
     }
-    
+
     public override func cursorUpdate(with event: NSEvent)
     {
         NSCursor.iBeam.set ()
     }
-    
+
     func makeFirstResponder ()
     {
         window?.makeFirstResponder (self)
@@ -1084,7 +1084,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         selection.active = false
         updateProgressBarFrame()
     }
-    
+
     private var _hasFocus = false
     open var hasFocus : Bool {
         get {
@@ -1112,7 +1112,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         }
         return response
     }
-    
+
     public override func resignFirstResponder() -> Bool {
         let response = super.resignFirstResponder()
         if response {
@@ -1122,13 +1122,13 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         }
         return response
     }
-    
+
     public override var acceptsFirstResponder: Bool {
         get {
             return true
         }
     }
-    
+
     // Tracking object, maintained by `startTracking` and `deregisterTrackingInterest`
     var tracking: NSTrackingArea? = nil
 
@@ -1140,7 +1140,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
     // so cleanup still works if the window has already been deallocated.
     private weak var mouseMovedFallbackWindow: NSWindow?
     private var mouseMovedFallbackWindowIdentifier: ObjectIdentifier?
-    
+
     // Turns on AppKit mouse event tracking - used both by the url highlighter and the mouse move,
     // when the client application has set MouseMove.anyEvent
     //
@@ -1207,7 +1207,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         let point = convert(event.locationInWindow, from: nil)
         return bounds.contains(point)
     }
-    
+
     func shouldTrackMouse () -> Bool
     {
         if terminal.mouseMode == .anyEvent {
@@ -1246,7 +1246,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
             deregisterTrackingInterest()
         }
     }
-    
+
     func turnOffUrlPreview ()
     {
         if commandActive {
@@ -1266,13 +1266,13 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
             }
         }
     }
-    
+
     // If true, the Command key has been pressed
     var commandActive = false
-    
+
     // We monitor the flags changed to enable URL previews on mouse-hover like iTerm
     // when the Command key is pressed.
-    
+
     public override func flagsChanged(with event: NSEvent) {
         if event.modifierFlags.contains(.command){
             commandActive = true
@@ -1316,7 +1316,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         }
         super.flagsChanged(with: event)
     }
-    
+
     public override func mouseExited(with event: NSEvent) {
         turnOffUrlPreview()
         if linkHighlightMode == .hover || linkHighlightMode == .hoverWithModifier {
@@ -1327,7 +1327,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         }
         super.mouseExited(with: event)
     }
-    
+
     /// If set to true, the terminal treats the "Option" key as the Meta key in old terminals,
     /// which has the effect of sending the ESC character before the character that was
     /// entered.  Applications use this to provide bindings for Alt-keys, or in Emacs terms
@@ -1344,7 +1344,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
 
     private var pendingKittyKeyEvent: PendingKittyKeyEvent?
     private var kittyIsComposing = false
-    
+
     //
     // We capture a handful of keydown events and pre-process those, and then let
     // interpretKeyEvents do the rest of the work, that includes text-insertion, and
@@ -1431,7 +1431,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
             interpretKeyEvents([event])
             return
         }
-        
+
         // Handle Option-letter to send the ESC sequence plus the letter as expected by terminals
         if eventFlags.contains ([.option, .command]) {
             if event.charactersIgnoringModifiers == "o" {
@@ -1522,7 +1522,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
             }
             return
         }
-        
+
         interpretKeyEvents([event])
     }
 
@@ -1543,7 +1543,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         }
         super.keyUp(with: event)
     }
-    
+
     public override func doCommand(by selector: Selector) {
         if !terminal.keyboardEnhancementFlags.isEmpty || !kittyIsComposing {
             let mods: KittyKeyboardModifiers
@@ -1659,12 +1659,12 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
             print ("Unhandle selector \(selector)")
         }
     }
-    
+
     // NSTextInputClient protocol implementation
     open func insertText(_ string: Any, replacementRange: NSRange) {
         insertText(string, replacementRange: replacementRange, isPaste: false)
     }
-    
+
     func insertText(_ string: Any, replacementRange: NSRange, isPaste: Bool) {
         markedTextStorage = nil
         markedSelectedRange = NSRange(location: NSNotFound, length: 0)
@@ -1726,7 +1726,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         // TODO: I do not think we actually need this needsDisplay, the data fed should bubble this up
         // needsDisplay = true
     }
-    
+
     /// Whether `text` is a non-empty run of printable scalars (no C0/C1 control
     /// characters). Used to decide when Option-composed input can be sent as
     /// literal UTF-8 rather than encoded as a kitty key event.
@@ -2213,7 +2213,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
                                   composing: kittyIsComposing)
         return sendKittyEvent(event)
     }
-    
+
     // NSTextInputClient protocol implementation
     open func unmarkText() {
         markedTextStorage = nil
@@ -2221,7 +2221,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         kittyIsComposing = false
         updateMarkedTextOverlay()
     }
-    
+
     // NSTextInputClient protocol implementation
     open func selectedRange() -> NSRange {
         if let selection = self.selection, selection.active {
@@ -2241,7 +2241,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         let cursorLocation = terminal.buffer.y * terminal.cols + terminal.buffer.x
         return NSRange(location: cursorLocation, length: 0)
     }
-    
+
     // NSTextInputClient protocol implementation
     open func markedRange() -> NSRange {
         guard let marked = markedTextStorage else {
@@ -2249,12 +2249,12 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         }
         return NSRange(location: 0, length: marked.length)
     }
-    
+
     // NSTextInputClient protocol implementation
     open func hasMarkedText() -> Bool {
         markedTextStorage != nil
     }
-    
+
     // NSTextInputClient protocol implementation
     open func attributedSubstring(forProposedRange range: NSRange, actualRange: NSRangePointer?) -> NSAttributedString? {
         // Return the marked text when the requested range overlaps it.
@@ -2273,18 +2273,18 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
     open func validAttributesForMarkedText() -> [NSAttributedString.Key] {
         [.underlineStyle, .markedClauseSegment, .glyphInfo]
     }
-    
+
     // NSTextInputClient protocol implementation
     open func firstRect(forCharacterRange range: NSRange, actualRange: NSRangePointer?) -> NSRect {
         actualRange?.pointee = range
-        
+
         if let r = window?.convertToScreen(convert(caretView!.frame, to: nil)) {
             return r
         }
-        
+
         return .zero
     }
-    
+
     // NSTextInputClient protocol implementation
     open func characterIndex(for point: NSPoint) -> Int {
         let local = convert(point, from: nil)
@@ -2292,7 +2292,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         let row = Int((bounds.height - local.y) / cellDimension.height)
         return row * terminal.cols + col
     }
-    
+
     open func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
         //print ("Validating selector: \(item.action)")
         switch item.action {
@@ -2487,7 +2487,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
             _ = findNext(findBarTerm, options: options)
         }
     }
-    
+
     open func selectionChanged(source: Terminal) {
         #if canImport(MetalKit)
         if metalView != nil {
@@ -2509,9 +2509,9 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         #endif
         needsDisplay = true
     }
-    
+
     func cut (sender: Any?) {}
-    
+
     @objc
     open func paste(_ sender: Any)
     {
@@ -2519,38 +2519,38 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         let text = clipboard.string(forType: .string)
         insertText(text ?? "", replacementRange: NSRange(location: 0, length: 0), isPaste: true)
     }
-    
+
     @objc
     open func copy(_ sender: Any)
     {
         // find the selected range of text in the buffer and put in the clipboard
         let str = selection.getSelectedText()
-        
+
         let clipboard = NSPasteboard.general
         clipboard.clearContents()
         clipboard.setString(str, forType: .string)
     }
-    
+
     public override func selectAll(_ sender: Any?)
     {
         selectAll ()
     }
-    
+
     //func undo (sender: Any) {}
     //func redo (sender: Any) {}
     func zoomIn (sender: Any) {}
     func zoomOut (sender: Any) {}
     func zoomReset (sender: Any) {}
-    
+
     // Returns the vt100 mouseflags
     func encodeMouseEvent (with event: NSEvent, overwriteRelease: Bool = false) -> Int
     {
         let flags = event.modifierFlags
         let isReleaseEvent = overwriteRelease || [NSEvent.EventType.leftMouseUp, .otherMouseUp, .rightMouseUp].contains(event.type)
-        
+
         return terminal.encodeButton(button: event.buttonNumber, release: isReleaseEvent, shift: flags.contains(.shift), meta: flags.contains(.option), control: flags.contains(.control))
     }
-    
+
     func calculateMouseHit (with event: NSEvent) -> (grid: Position, pixels: Position)
     {
         let point = convert(event.locationInWindow, from: nil)
@@ -2584,7 +2584,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         }
         return (Position(col: colValue, row: rowValue), toInt (point))
     }
-    
+
     private func sharedMouseEvent (with event: NSEvent)
     {
         let displayBuffer = terminal.displayBuffer
@@ -2593,7 +2593,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         let screenRow = max (0, min (displayBuffer.rows - 1, hit.grid.row - displayBuffer.yDisp))
         terminal.sendEvent(buttonFlags: buttonFlags, x: hit.grid.col, y: screenRow, pixelX: hit.pixels.col, pixelY: hit.pixels.row)
     }
-    
+
     private var autoScrollDelta = 0
     private var selectionAutoScrollTimer: Timer?
     // Last mouse location (view coordinates) seen during a selection drag, used
@@ -2640,7 +2640,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         }
         setNeedsDisplay(bounds)
     }
-    
+
     private func shiftBypassesMouseReporting(for event: NSEvent) -> Bool {
         event.modifierFlags.contains(.shift) && !terminal.mouseShiftCapture
     }
@@ -2705,7 +2705,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         }
         setNeedsDisplay(bounds)
     }
-    
+
     func getPayload (for event: NSEvent) -> Any?
     {
         let hit = calculateMouseHit(with: event).grid
@@ -2713,9 +2713,9 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         let cd = displayBuffer.lines [hit.row][hit.col]
         return cd.getPayload()
     }
-    
+
     var didSelectionDrag: Bool = false
-    
+
     open override func mouseUp(with event: NSEvent) {
         defer {
             didSelectionDrag = false
@@ -2781,7 +2781,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         #endif
 
     }
-    
+
     open override func mouseDragged(with event: NSEvent) {
         let displayBuffer = terminal.displayBuffer
         let mouseHit = calculateMouseHit(with: event)
@@ -2798,7 +2798,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
                 return
             }
         }
-                
+
         if selection.active {
             selection.dragExtend(bufferPosition: Position(col: hit.col, row: hit.row))
         } else {
@@ -2825,7 +2825,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         }
         setNeedsDisplay(bounds)
     }
-    
+
     func tryUrlFont () -> NSFont
     {
         for x in ["Optima", "Helvetica", "Helvetica Neue"] {
@@ -2835,7 +2835,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         }
         return NSFont.systemFont(ofSize: 12)
     }
-    
+
     var urlPreview: NSTextField?
     private var lastReportedLink: String?
     func previewUrl (payload: String)
@@ -2862,7 +2862,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
             }
         }
     }
-    
+
     func removePreviewUrl ()
     {
         if let urlPreview = self.urlPreview {
@@ -2924,7 +2924,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         let point = convert(window.mouseLocationOutsideOfEventStream, from: nil)
         return calculateMouseHit(at: point).grid
     }
-    
+
     public override func mouseMoved(with event: NSEvent) {
         if #available(macOS 26, *) {
             // On macOS 26 movement arrives via `acceptsMouseMovedEvents`, which delivers
@@ -2941,7 +2941,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
             reportLink(at: hit.grid)
         }
         updateHoverLink(at: hit.grid)
-        
+
         if terminal.mouseMode.sendMotionEvent() {
             let flags = encodeMouseEvent(with: event, overwriteRelease: true)
             // Report the viewport row, not the buffer-absolute row: with
@@ -2954,7 +2954,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
             terminal.sendMotion(buttonFlags: flags, x: hit.grid.col, y: screenRow, pixelX: hit.pixels.col, pixelY: hit.pixels.row)
         }
     }
-    
+
     /// Velocity curve used by drag-selection auto-scroll (how fast to scroll
     /// when a selection drag is held past a terminal edge).
     private func calcScrollingVelocity (delta: Int) -> Int
@@ -3046,11 +3046,11 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
             }
         }
     }
-    
+
     public override func resetCursorRects() {
         addCursorRect(bounds, cursor: .iBeam)
     }
-    
+
     public func resetFontSize ()
     {
         // Recompute metrics and redraw, but unlike the font setter do not
@@ -3058,11 +3058,11 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         fontSet = FontSet (font: FontSet.defaultFont)
         resetFont ()
     }
-    
+
     func getImageScale () -> CGFloat {
         self.window?.backingScaleFactor ?? 1
     }
-    
+
     func scale (image: NSImage, size: CGSize) -> NSImage {
         guard image.size.width.isFinite, image.size.height.isFinite,
               image.size.width > 0, image.size.height > 0,
@@ -3077,7 +3077,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         scaledImg.lockFocus()
         let srcRect = CGRect(origin: CGPoint.zero, size: image.size)
         let dstRect: CGRect
-        
+
         if srcRatio < scaledRatio {
             let nw = (size.height * image.size.width) / image.size.height
             dstRect = CGRect (x: (size.width-nw)/2, y: 0, width: nw, height: size.height)
@@ -3086,11 +3086,11 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
             dstRect = CGRect (x: 0, y: (size.height-nh)/2, width: size.width, height: nh)
         }
         image.draw(in: dstRect, from: srcRect, operation: .copy, fraction: 1)
-        
+
         scaledImg.unlockFocus()
         return scaledImg
     }
-    
+
     func drawImageInStripe (image: TTImage, srcY: CGFloat, width: CGFloat, srcHeight: CGFloat, dstHeight: CGFloat, size: CGSize) -> TTImage? {
         guard image.size.width.isFinite, image.size.height.isFinite,
               image.size.width > 0, image.size.height > 0,
@@ -3121,7 +3121,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         stripe.unlockFocus()
         return stripe
     }
-    
+
     open func showCursor(source: Terminal) {
         if useMetalRenderer {
             queueMetalDisplay()
@@ -3139,7 +3139,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         }
         caretView.removeFromSuperview()
     }
-    
+
     open func cursorStyleChanged (source: Terminal, newStyle: CursorStyle) {
         caretView.style = newStyle
         updateCaretView()
@@ -3210,7 +3210,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         let height = Int(round(cellDimension.height * scale))
         return (width, height)
     }
-    
+
     public func mouseModeChanged(source: Terminal) {
         if source.mouseMode == .anyEvent {
             startTracking()
@@ -3220,32 +3220,32 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
             }
         }
     }
-    
+
     public func setTerminalTitle(source: Terminal, title: String) {
         terminalDelegate?.setTerminalTitle(source: self, title: title)
     }
-    
+
     public func sizeChanged(source: Terminal) {
         terminalDelegate?.sizeChanged(source: self, newCols: source.cols, newRows: source.rows)
         updateScroller ()
     }
-    
+
     func ensureCaretIsVisible ()
     {
         guard !terminal.synchronizedOutputActive else { return }
         let displayBuffer = terminal.displayBuffer
         let realCaret = displayBuffer.y + displayBuffer.yBase
         let viewportEnd = displayBuffer.yDisp + displayBuffer.rows
-        
+
         if realCaret >= viewportEnd || realCaret < displayBuffer.yDisp {
             scrollTo (row: displayBuffer.yBase)
         }
     }
-    
+
     public func setTerminalIconTitle(source: Terminal, title: String) {
         //
     }
-    
+
     // Terminal.Delegate method implementation
     public func windowCommand(source: Terminal, command: Terminal.WindowManipulationCommand) -> [UInt8]? {
         switch command {
@@ -3320,15 +3320,15 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
             return nil
         }
     }
-    
+
     public func iTermContent (source: Terminal, content: ArraySlice<UInt8>) {
         terminalDelegate?.iTermContent(source: self, content: content)
     }
-    
+
     public func clipboardCopy(source: Terminal, content: Data) {
         terminalDelegate?.clipboardCopy(source: self, content: content)
     }
-    
+
     public func clipboardRead(source: Terminal) -> Data? {
         return terminalDelegate?.clipboardRead(source: self)
     }
@@ -3395,13 +3395,13 @@ extension TerminalViewDelegate {
     {
         NSSound.beep()
     }
-    
+
     public func iTermContent (source: TerminalView, content: ArraySlice<UInt8>) {
     }
-    
+
     public func clipboardCopy(source: TerminalView, content: Data) {
     }
-    
+
     public func clipboardRead(source: TerminalView) -> Data? {
         return nil
     }
