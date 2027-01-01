@@ -84,6 +84,8 @@ import XCTest
         XCTAssertTrue(after.hasPrefix("plain "))
         XCTAssertFalse(after.contains("ESC"))
         XCTAssertLessThan(try XCTUnwrap(after.split(separator: " ").last.flatMap { Int($0) }), before)
+        app.buttons["Append output"].tap()
+        XCTAssertEqual(read(), after, "New output must not pull a reader away from scrollback")
     }
 
     private func checkWheel(_ code: Int, inline: Bool = false) {

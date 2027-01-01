@@ -106,6 +106,11 @@ private struct TouchProbe: View {
                     app.console.feed(text: "\u{1b}[?1000h\u{1b}[?1006h")
                     recorder.bytes.removeAll()
                 }
+                Button {
+                    app.console.feed(text: (1...80).map { "Background line \($0)\r\n" }.joined())
+                } label: {
+                    Image(systemName: "arrow.down.to.line")
+                }.accessibilityLabel("Append output")
                 Button("Read") {
                     let console = app.console
                     let text = String(decoding: recorder.bytes, as: UTF8.self)
