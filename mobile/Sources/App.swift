@@ -202,9 +202,11 @@ struct TerminalHome: View {
                 Image(systemName: "paintpalette").foregroundStyle(app.theme.accent).frame(width: 44, height: 46)
             }.accessibilityLabel("Themes")
             Button { app.show(.network) } label: {
-                TailnetMark().foregroundStyle(app.status == "Running" ? app.theme.positive : app.theme.accent)
-                    .frame(width: 44, height: 46).contentShape(Rectangle())
-            }.accessibilityLabel("Tailscale").accessibilityIdentifier("header.tailscale")
+                networkIcon.frame(width: 44, height: 46).contentShape(Rectangle())
+            }
+            .accessibilityLabel("Tailscale")
+            .accessibilityValue(networkAccessibilityValue)
+            .accessibilityIdentifier("header.tailscale")
             Button { app.sheet = .ssh(nil) } label: {
                 Image(systemName: "plus").frame(width: 44, height: 46)
             }.accessibilityLabel("New SSH connection")
@@ -235,13 +237,10 @@ struct TerminalHome: View {
                 row("Find", icon: "magnifyingglass") { app.beginSearch() }
                     .accessibilityIdentifier("sidebar.find")
                 Button { app.show(.network) } label: {
-                    rowLabel("Tailscale", icon: TailnetMark()) {
-                        Text(networkSummary).font(.caption).lineLimit(1)
-                            .foregroundStyle(app.status == "Running" ? app.theme.positive : Ink.secondary)
-                    }
+                    rowLabel("Tailscale", icon: networkIcon)
                 }
                 .accessibilityLabel("Tailscale")
-                .accessibilityValue(networkSummary)
+                .accessibilityValue(networkAccessibilityValue)
                 .accessibilityIdentifier("sidebar.tailscale")
                 row("Settings", icon: "gearshape") { app.show(.settings) }
                     .accessibilityIdentifier("sidebar.settings")
@@ -256,33 +255,46 @@ struct TerminalHome: View {
         }.background(app.theme.surface.ignoresSafeArea()).foregroundStyle(.primary)
     }
 
-    private var networkSummary: String {
+    private var networkIcon: some View {
+        let connected = app.status == "Running"
+        return TailnetMark()
+            .foregroundStyle(connected ? app.theme.positive : app.theme.accent)
+            .overlay(alignment: .bottomTrailing) {
+                if connected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(app.theme.positive)
+                        .background(Circle().fill(app.theme.surface).padding(-1))
+                        .offset(x: 4, y: 4)
+                }
+            }
+            .accessibilityHidden(true)
+    }
+
+    private var networkAccessibilityValue: String {
         switch app.status {
-        case "Running": return "On"
-        case "NeedsLogin": return "Sign in"
-        case "NeedsMachineAuth": return "Pending"
-        case "Reconnecting": return "Retrying"
-        case "Off", "Starting", "Stopping": return app.status
-        default: return app.running ? "Waiting" : "Error"
+        case "Off": return "Disconnected"
+        case "Running": return "Connected"
+        case "NeedsLogin": return "Sign in required"
+        case "NeedsMachineAuth": return "Awaiting approval"
+        default: return app.status
         }
     }
 
     private func row(_ title: String, icon: String, selected: Bool = false, subtitle: String? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            rowLabel(title, icon: Image(systemName: icon), selected: selected, subtitle: subtitle)
+            rowLabel(title, icon: Image(systemName: icon).foregroundStyle(app.theme.accent), selected: selected, subtitle: subtitle)
         }
     }
 
-    private func rowLabel(_ title: String, icon: some View, selected: Bool = false, subtitle: String? = nil,
-                          @ViewBuilder accessory: () -> some View = { EmptyView() }) -> some View {
+    private func rowLabel(_ title: String, icon: some View, selected: Bool = false, subtitle: String? = nil) -> some View {
         HStack {
-            icon.frame(width: 24).foregroundStyle(app.theme.accent)
+            icon.frame(width: 24)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.subheadline).lineLimit(1).truncationMode(.middle)
                 if let subtitle { Text(subtitle).font(.caption2).foregroundStyle(subtitle == "Connected" ? app.theme.positive : Ink.secondary) }
             }
             Spacer(minLength: 0)
-            accessory()
         }
         .padding(11).frame(minHeight: 44)
         .background(selected ? app.theme.selected : Ink.clear, in: RoundedRectangle(cornerRadius: 10))

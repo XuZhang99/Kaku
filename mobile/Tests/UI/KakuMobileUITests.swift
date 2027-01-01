@@ -21,12 +21,16 @@ import XCTest
     }
 
     func testTailscaleNavigation() {
+        let header = app.buttons["header.tailscale"]
+        XCTAssertTrue(header.waitForExistence(timeout: 4))
+        XCTAssertEqual(header.value as? String, "Disconnected")
         let network = app.buttons["sidebar.tailscale"]
         if app.buttons["Toggle sidebar"].exists {
             XCTAssertTrue(network.waitForExistence(timeout: 4))
             XCTAssertTrue(network.isHittable)
             XCTAssertEqual(network.label, "Tailscale")
-            XCTAssertEqual(network.value as? String, "Off")
+            XCTAssertEqual(network.value as? String, header.value as? String)
+            XCTAssertFalse(network.staticTexts["Off"].exists)
             let find = app.buttons["sidebar.find"].frame
             let settings = app.buttons["sidebar.settings"].frame
             let row = network.frame
