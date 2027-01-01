@@ -2740,8 +2740,14 @@ extension TerminalView {
     func feedPrepare()
     {
         search.invalidate()
-        // Preserve manual selection while output is streaming when mouse reporting is disabled.
-        if allowMouseReporting {
+        // While a touch selection is active, a remote status update (even a
+        // cursor blink) must not dismiss it. Search still invalidates on input.
+#if os(iOS) || os(visionOS)
+        let preserveSelection = panSelectionGesture != nil
+#else
+        let preserveSelection = false
+#endif
+        if allowMouseReporting && !preserveSelection {
             selection.active = false
         }
         startDisplayUpdates()

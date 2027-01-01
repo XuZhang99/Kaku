@@ -48,8 +48,7 @@ struct TerminalHome: View {
                     if let tab = app.active, tab.phase != .connected { connectionStatus(tab) }
                     PaneView()
                     Divider()
-                    if app.selectionActive { SelectionBar() }
-                    KeyRow().disabled(app.active != nil && app.active?.phase != .connected)
+                    TerminalInputBar()
                 }
             }.background(app.theme.base.ignoresSafeArea())
         }
@@ -296,6 +295,24 @@ struct TerminalHome: View {
         .padding(11).frame(minHeight: 44)
         .background(selected ? app.theme.selected : Ink.clear, in: RoundedRectangle(cornerRadius: 10))
         .contentShape(Rectangle())
+    }
+}
+
+struct TerminalInputBar: View {
+    @EnvironmentObject var app: Workspace
+
+    var body: some View {
+        // Keep the PTY the same size when the selection controls appear.
+        KeyRow()
+            .disabled(app.active != nil && app.active?.phase != .connected)
+            .opacity(app.selectionActive ? 0 : 1)
+            .allowsHitTesting(!app.selectionActive)
+            .accessibilityHidden(app.selectionActive)
+            .overlay {
+                if app.selectionActive {
+                    SelectionBar().frame(maxHeight: .infinity).background(app.theme.surface)
+                }
+            }
     }
 }
 

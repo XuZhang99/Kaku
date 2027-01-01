@@ -24,7 +24,8 @@ Use **⌘** in the header or **⇧⌘P** for a searchable list of actions and se
 
 - Kaku handles its Command shortcuts locally even when an interactive terminal app requests key release events through the Kitty keyboard protocol. Control combinations such as **Ctrl+C** still go to the terminal.
 - **⌘F** finds text across the terminal buffer. Use the magnifying glass for case-sensitive and regex modes. Move between matches using the up and down arrows. **⌘K** clears scrollback.
-- Swipe vertically with one finger to scroll. When Codex or another terminal app requests mouse input, Kaku sends wheel events at the starting point of the swipe. Drag horizontally to begin a mouse drag. Long-press and choose **Select** for local text selection.
+- Swipe vertically with one finger to scroll. When Codex or another terminal app requests mouse input, Kaku sends wheel events at the starting point of the swipe. Drag horizontally to begin a mouse drag.
+- Hold a word for half a second to select it locally, even inside Codex. Keep holding and drag to extend the selection, or lift your finger and move either handle. Use **Copy**, **Share** or **Clear** in the shortcut bar. Swipe away from the handles to resume scrolling in Codex. Hold blank space for **Paste**.
 - Tap a web address to inspect it before opening. File references include line and column information when present. Apps using mouse reporting can capture taps. You can copy or share selected terminal output, or add it to a remote session's Agent draft.
 - In **Settings → Shortcut bar**, choose Shell, Vim, tmux or Agents. Customize a preset to reorder keys, add control sequences or create single-line text shortcuts. Snippets are stored locally in preferences. Avoid secrets.
 

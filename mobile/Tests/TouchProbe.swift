@@ -50,12 +50,19 @@ private struct TouchProbe: View {
                 .accessibilityValue(recorder.bytes.isEmpty ? "Empty" : "Received")
             }
             Text(result).lineLimit(1).frame(height: 28).accessibilityIdentifier("trace")
+            Text(app.console.getSelection() ?? "None")
+                .lineLimit(1).frame(height: 20).accessibilityIdentifier("selection")
             TerminalSurface(terminal: app.console)
+            TerminalInputBar()
+        }
+        .onChange(of: app.selectionActive) { _, active in
+            // A remote TUI can repaint the status line while a user selects text.
+            if active { app.console.feed(text: "\u{1b}7\u{1b}[1;1HUpdated\u{1b}8") }
         }
         .onAppear {
             app.console.getTerminal().setCursorStyle(.steadyBlock)
             app.console.terminalDelegate = recorder
-            app.console.feed(text: (1...200).map { "Scroll line \($0)  example text\r\n" }.joined())
+            app.console.feed(text: (1...200).map { "中文测试 Scroll line \($0)  example text\r\n" }.joined())
         }
     }
 }

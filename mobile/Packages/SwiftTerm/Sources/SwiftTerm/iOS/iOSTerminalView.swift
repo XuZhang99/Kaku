@@ -51,7 +51,7 @@ public extension Notification.Name {
  * Use the `configureNativeColors()` to set the defaults colors for the view to match the OS
  * defaults, otherwise, this uses its own set of defaults colors.
  */
-open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollViewDelegate, TerminalDelegate, UIPointerInteractionDelegate {
+open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollViewDelegate, TerminalDelegate, UIPointerInteractionDelegate, UIEditMenuInteractionDelegate {
     private enum PendingKoreanResyllabificationResult {
         case none
         case prefixReinserted
@@ -135,16 +135,9 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
     public var metalBufferingMode: MetalBufferingMode = .perRowPersistent
 
     /**
-     * If set, and the the client application has requested mouse events to be sent, this will
-     * send the events.   If this value if false, then a secondary codepath is enabled that will
-     * always allow the selection or the scrolling/panning to take place, regardless of the
-     * request from the client application.
-     *
-     * Additionally, during a pan operation if allowMouseReporting is false, then this turns
-     * panning operations into sending cursor key commands.
-     *
-     * If a client application has not indicated any use for mouse events, then this setting
-     * does not do anything, and selection and panning are still processed.
+     * Forward taps, horizontal drags and vertical wheel input when an application
+     * requests mouse events. A long press always starts a local selection.
+     * Disable this to use local scrollback even when the application requests a mouse.
      */
     public var allowMouseReporting: Bool = true
 
@@ -636,32 +629,42 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         }
     }
 
-    /// Shows the context menu for the terminal, the arguments play a key role:
-    /// - Parameters:
-    ///  - region: This is the location that we want to avoid having the menu being shown
-    ///  - pos: the location where this was triggered in the buffer, it used at a later point
-    ///  to auto-select a word
-    func showContextMenu (forRegion: CGRect, pos: Position) {
-        var items: [UIMenuItem] = []
+    // An edit interaction can present Copy without making the terminal the
+    // keyboard responder. Raising the keyboard would resize the remote PTY.
+    private lazy var editMenu = UIEditMenuInteraction(delegate: self)
+    private var lastLongSelect: Position?
+    private var lastLongSelectRegion = CGRect.zero
 
-        lastLongSelect = pos
-        lastLongSelectRegion = forRegion
-
-        //GAR: Declutter context menu
-        //items.append (UIMenuItem(title: "Reset", action: #selector(resetCmd)))
-
-        // Configure the shared menu controller
-        let menuController = UIMenuController.shared
-        menuController.menuItems = items
-
-        // Set the location of the menu in the view.
-        //let menuLocation = CGRect (origin: at, size: CGSize (width: cellDimension.width, height: cellDimension.height))
-        menuController.showMenu(from: self, rect: forRegion)
+    public func editMenuInteraction(_ interaction: UIEditMenuInteraction,
+                                    menuFor configuration: UIEditMenuConfiguration,
+                                    suggestedActions: [UIMenuElement]) -> UIMenu? {
+        var actions: [UIMenuElement] = []
+        if selection.active {
+            actions.append(UIAction(title: "Copy", image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
+                self?.copy(nil)
+            })
+        } else {
+            actions.append(UIAction(title: "Select") { [weak self] _ in self?.select(nil) })
+        }
+        actions.append(UIAction(title: "Select All") { [weak self] _ in self?.selectAll(nil) })
+        actions.append(UIAction(title: "Paste", image: UIImage(systemName: "doc.on.clipboard")) { [weak self] _ in
+            self?.paste(nil)
+        })
+        return UIMenu(children: actions)
     }
 
-    // This is a position relative to the buffer
-    var lastLongSelect: Position?
-    var lastLongSelectRegion = CGRect.zero
+    public func editMenuInteraction(_ interaction: UIEditMenuInteraction,
+                                    targetRectFor configuration: UIEditMenuConfiguration) -> CGRect {
+        lastLongSelectRegion
+    }
+
+    func showContextMenu(forRegion region: CGRect, pos: Position) {
+        lastLongSelect = pos
+        let visible = region.standardized.intersection(bounds)
+        lastLongSelectRegion = visible.isEmpty ? bounds : visible
+        let point = CGPoint(x: lastLongSelectRegion.midX, y: lastLongSelectRegion.midY)
+        editMenu.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: point))
+    }
 
     /// Creates a region suitable to be passed to the showContextMenu that wants a
     /// region for the menu to avoid.
@@ -678,16 +681,53 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
                        height: CGFloat (selection.end.row-selection.start.row+1)*cellDimension.height)
     }
 
-    @objc func longPress (_ gestureRecognizer: UILongPressGestureRecognizer)
-    {
-         if gestureRecognizer.state == .began {
-             let _ = self.becomeFirstResponder()
-             let tapLocation = gestureRecognizer.location(in: gestureRecognizer.view)
-             let tapRegion = makeContextMenuRegionForTap (point: tapLocation)
+    // A held finger belongs to local selection, including in mouse-reporting
+    // applications. Dragging before the hold threshold still scrolls normally.
+    @objc func longPress(_ gesture: UILongPressGestureRecognizer) {
+        let buffer = terminal.displayBuffer
+        guard buffer.lines.count > 0 else { return }
+        let point = gesture.location(in: self)
+        var hit = calculateTapHit(point: point).grid
+        hit.row = min(buffer.lines.count - 1, max(0, hit.row))
+        if hit.col > 0 && buffer.getChar(atBufferRelative: hit).width == 0 {
+            hit.col -= 1
+        }
 
-             showContextMenu (forRegion: tapRegion,
-                              pos: calculateTapHit (gesture: gestureRecognizer).grid)
-          }
+        switch gesture.state {
+        case .began:
+            editMenu.dismissMenu()
+            selection.selectWordOrExpression(at: hit, in: buffer)
+            if !selection.hasSelectionRange {
+                // Punctuation and standalone symbols are still selectable.
+                var end = hit
+                end.col += max(1, Int(buffer.getChar(atBufferRelative: hit).width))
+                selection.setSelection(start: hit, end: end)
+                selection.wordSelectionAnchor = (hit, selection.end)
+            }
+            enableSelectionPanGesture()
+        case .changed:
+            guard selection.active else { return }
+            selection.dragExtend(bufferPosition: hit)
+        case .ended:
+            guard selection.active else { return }
+            selection.selectionMode = .character
+            let text = selection.getSelectedText()
+            if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                selection.selectNone()
+                disableSelectionPanGesture()
+                // Let the previous selection finish dismissing its menu first.
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, !self.selection.active else { return }
+                    self.showContextMenu(forRegion: self.makeContextMenuRegionForTap(point: point), pos: hit)
+                }
+            } else {
+                showContextMenu(forRegion: makeContextMenuRegionForSelection(), pos: hit)
+            }
+        case .cancelled, .failed:
+            selection.selectNone()
+        default:
+            break
+        }
     }
 
     /// This controls whether the backspace should send ^? or ^H, the default is ^?
@@ -813,6 +853,10 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
 
     @objc func singleTap (_ gestureRecognizer: UITapGestureRecognizer)
     {
+        if gestureRecognizer.state == .ended && selection.active {
+            clearSelection()
+            return
+        }
         if gestureRecognizer.state == .ended, gestureRecognizer.view != nil,
            !selection.active, !(allowMouseReporting && terminal.mouseMode.sendButtonPress()),
            let handleContentTap {
@@ -845,28 +889,14 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
                     didDrag: false,
                     clickCount: 1,
                     pressWasSemanticEligible: true)
-                if selection.active {
-                    selection.selectNone()
-                    disableSelectionPanGesture()
-                }
-                if UIMenuController.shared.isMenuVisible {
-                    UIMenuController.shared.hideMenu()
+                let location = gestureRecognizer.location(in: self)
+                let displayBuffer = terminal.displayBuffer
+                let cursorRow = displayBuffer.y + displayBuffer.yBase
+                if abs(tapHit.col - displayBuffer.x) < 4 && abs(tapHit.row - cursorRow) < 2 {
+                    showContextMenu(forRegion: makeContextMenuRegionForTap(point: location), pos: tapHit)
                 } else {
-                    let location = gestureRecognizer.location(in: gestureRecognizer.view)
-                    let tapLoc = calculateTapHit(gesture: gestureRecognizer).grid
-                    let displayBuffer = terminal.displayBuffer
-                    // The cursor lives at yBase; yDisp is only where the user
-                    // scrolled the viewport.
-                    let cursorRow = displayBuffer.y + displayBuffer.yBase
-                    if abs (tapLoc.col-displayBuffer.x) < 4 && abs (tapLoc.row - cursorRow) < 2 {
-                        showContextMenu (forRegion: makeContextMenuRegionForTap (point: location), pos: tapLoc)
-                    } else {
-                        _ = terminal.handleSemanticPromptClick(
-                            at: tapHit,
-                            modifiers: semanticPromptModifiers(for: gestureRecognizer),
-                            snapshot: snapshot
-                        )
-                    }
+                    _ = terminal.handleSemanticPromptClick(at: tapHit, modifiers: semanticPromptModifiers(for: gestureRecognizer),
+                                                           snapshot: snapshot)
                 }
             }
             queuePendingDisplay()
@@ -1025,8 +1055,23 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
     }
 
     open override func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+        if let pan = gesture as? UIPanGestureRecognizer, gesture === panSelectionGesture {
+            guard selection.active else { return false }
+            let point = pan.location(in: self)
+            let delta = pan.translation(in: self)
+            let origin = CGPoint(x: point.x - delta.x, y: point.y - delta.y)
+            func distance(_ pos: Position) -> CGFloat {
+                let dx = origin.x - CGFloat(pos.col) * cellDimension.width
+                let dy = origin.y - (CGFloat(pos.row) + 0.5) * cellDimension.height
+                return hypot(dx, dy)
+            }
+            let start = distance(selection.start), end = distance(selection.end)
+            guard min(start, end) <= max(26, cellDimension.height * 1.5) else { return false }
+            selection.pivot = start < end ? selection.end : selection.start
+            return true
+        }
         if gesture === panMouseGesture {
-            return allowMouseReporting && !selection.active && terminal.mouseMode != .off
+            return allowMouseReporting && terminal.mouseMode != .off
                 && !shiftBypassesMouseReporting(for: gesture)
         }
         return super.gestureRecognizerShouldBegin(gesture)
@@ -1069,9 +1114,11 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
                 }
             }
             if let target = gestureRecognizer.wheelTarget {
+                if selection.active { clearSelection() }
                 scrollMouse(gestureRecognizer, grid: target.grid, pixels: target.pixels)
                 return
             }
+            guard !selection.active else { return }
             switch gestureRecognizer.state {
             case .began:
                 // send the initial tap
@@ -1110,70 +1157,30 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         panTask = nil
     }
 
-    // The start of the pan operation, for the case where we are not sending the input to the client
-    var panStart: Position?
     var panTask: Task<(),Never>?
 
-    @objc func panSelectionHandler (_ gestureRecognizer: UIPanGestureRecognizer) {
-        func near (_ pos1: Position, _ pos2: Position) -> Bool {
-            return abs (pos1.col-pos2.col) < 3 && abs (pos1.row-pos2.row) < 2
-        }
-
-        switch gestureRecognizer.state {
-        case .began:
-            let hit = calculateTapHit(gesture: gestureRecognizer).grid
-            if selection.active {
-                var extend = false
-                if near (selection.start, hit) {
-                    selection.pivot = selection.end
-                    extend = true
-                } else if near (selection.end, hit) {
-                    selection.pivot = selection.start
-                    extend = true
-                }
-                if extend {
-                    selection.pivotExtend(bufferPosition: hit)
-                    requestDisplay()
-                    break
+    @objc func panSelectionHandler(_ pan: UIPanGestureRecognizer) {
+        stopSelectionTimer()
+        guard selection.active else { return }
+        switch pan.state {
+        case .began, .changed:
+            if pan.state == .began { editMenu.dismissMenu() }
+            let hit = calculateTapHit(gesture: pan).grid
+            selection.pivotExtend(bufferPosition: selection.clamp(terminal.displayBuffer, hit))
+            let y = pan.location(in: self).y - contentOffset.y
+            if y < 0 || y > bounds.height {
+                startSelectionTimer { [weak self] in
+                    guard let self else { return }
+                    let rect = CGRect(x: 0, y: max(0, self.contentOffset.y + y),
+                                      width: self.bounds.width, height: self.bounds.height)
+                    self.scrollRectToVisible(rect, animated: true)
                 }
             }
-            panStart = hit
-        case .changed:
-            let absoluteY = gestureRecognizer.location (in: self).y - contentOffset.y
-            let hit = calculateTapHit(gesture: gestureRecognizer).grid
-            if selection.active {
-                stopSelectionTimer()
-                selection.pivotExtend(bufferPosition: hit)
-                gestureRecognizer.setTranslation(CGPoint.zero, in: self)
-                if absoluteY < 0 || absoluteY > bounds.height {
-                    startSelectionTimer {
-                        let newPlace = CGRect (x: 0, y: max (0, self.contentOffset.y+absoluteY), width: self.bounds.width, height: self.bounds.height)
-                        self.scrollRectToVisible(newPlace, animated: true)
-                    }
-                }
-                requestDisplay()
-            } else {
-                if let ps = panStart {
-                    let deltaRow = ps.row - hit.row
-                    if allowMouseReporting {
-                        // TODO: what scenario would have this?
-                        scrollDown (lines: deltaRow)
-                    } else {
-                        let deltaCol = ps.col - hit.col
-
-                        sendKey (deltaCol: deltaCol, deltaRow: deltaRow)
-                    }
-                }
-            }
+            requestDisplay()
         case .ended:
-            stopSelectionTimer()
-            if selection.active {
-                showContextMenu (forRegion: makeContextMenuRegionForSelection(), pos: calculateTapHit(gesture: gestureRecognizer).grid)
-            }
-            break
+            showContextMenu(forRegion: makeContextMenuRegionForSelection(), pos: selection.start)
         case .cancelled:
-            stopSelectionTimer()
-            selection.active = false
+            clearSelection()
         default:
             break
         }
@@ -1188,6 +1195,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         gesture.maximumNumberOfTouches = 1
         addGestureRecognizer(gesture)
         panGestureRecognizer.require(toFail: gesture)
+        if let panSelectionGesture { gesture.require(toFail: panSelectionGesture) }
         panMouseGesture = gesture
     }
 
@@ -1204,12 +1212,16 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         guard panSelectionGesture == nil else {
             return
         }
-        let gesture = UIPanGestureRecognizer (target: self, action: #selector(panSelectionHandler))
+        let gesture = UIPanGestureRecognizer(target: self, action: #selector(panSelectionHandler))
+        gesture.maximumNumberOfTouches = 1
         addGestureRecognizer(gesture)
+        panGestureRecognizer.require(toFail: gesture)
+        panMouseGesture?.require(toFail: gesture)
         self.panSelectionGesture = gesture
     }
 
     func disableSelectionPanGesture() {
+        stopSelectionTimer()
         guard let gesture = panSelectionGesture else {
             return
         }
@@ -1220,7 +1232,8 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
     func setupGestures ()
     {
         let longPress = UILongPressGestureRecognizer (target: self, action: #selector(longPress(_:)))
-        longPress.minimumPressDuration = 0.7
+        addInteraction(editMenu)
+        longPress.minimumPressDuration = 0.5
         addGestureRecognizer(longPress)
 
         let singleTap = UITapGestureRecognizer (target: self, action: #selector(singleTap(_:)))
@@ -1576,6 +1589,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
     var lineLeading: CGFloat = 0
 
     open func bufferActivated(source: Terminal) {
+        selection?.selectNone()
         resetManualScrollTracking()
         updateScroller ()
     }
@@ -1679,8 +1693,8 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
     }
 
     open func linefeed(source: Terminal) {
-        // Preserve manual selection while output is streaming when mouse reporting is disabled.
-        if allowMouseReporting {
+        // A local touch selection stays active during unrelated app output.
+        if allowMouseReporting && panSelectionGesture == nil {
             selection.selectNone()
             disableSelectionPanGesture()
         }
@@ -3252,7 +3266,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
 #endif
 
             if !self.selection.active {
-                UIMenuController.shared.hideMenu()
+                self.editMenu.dismissMenu()
                 self.selection.selectNone()
                 self.disableSelectionPanGesture()
             }

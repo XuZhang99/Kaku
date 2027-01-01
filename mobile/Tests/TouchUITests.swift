@@ -89,14 +89,82 @@ import XCTest
         XCTAssertTrue(trace.hasSuffix("m"), trace)
     }
 
+    private func word(at offset: CGFloat = 28) -> XCUICoordinate {
+        point(0, 0.44).withOffset(CGVector(dx: offset, dy: 0))
+    }
+
     func testLongPressSelection() {
         app.buttons["Mouse"].tap()
-        point(0.06, 0.44).press(forDuration: 1.0)
-        let select = app.descendants(matching: .any).matching(
-            NSPredicate(format: "label == 'Select'")).firstMatch
-        XCTAssertTrue(select.waitForExistence(timeout: 4))
-        select.tap()
-        XCTAssertTrue(app.descendants(matching: .any).matching(
-            NSPredicate(format: "label == 'Copy'")).firstMatch.waitForExistence(timeout: 4))
+        word().press(forDuration: 0.9)
+        XCTAssertTrue(app.buttons["Clear selection"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["Share selection"].exists)
+        XCTAssertEqual(app.staticTexts["selection"].label, "sample")
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        let menu = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Select All'")).firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["Copy"].firstMatch.exists)
+        app.buttons["Clear selection"].tap()
+        XCTAssertTrue(app.buttons["Toggle keyboard"].waitForExistence(timeout: 3))
+        XCTAssertEqual(read().trimmingCharacters(in: .whitespaces), "plain 0")
+        drag(0.4, 0.65)
+        checkWheel(64)
+    }
+
+    func testLongPressWideText() {
+        word(at: 11).press(forDuration: 0.9)
+        XCTAssertTrue(app.buttons["Clear selection"].waitForExistence(timeout: 3))
+        let text = app.staticTexts["selection"].label
+        XCTAssertTrue(text.hasPrefix("中"), text)
+        XCTAssertFalse(text.contains("\u{0}"), text)
+    }
+
+    func testLongPressAcrossLines() {
+        app.buttons["Mouse"].tap()
+        let end = word(at: 120).withOffset(CGVector(dx: 0, dy: 64))
+        word().press(forDuration: 0.9, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
+        XCTAssertTrue(app.buttons["Clear selection"].waitForExistence(timeout: 3))
+        let selected = app.staticTexts["selection"].label
+        XCTAssertGreaterThan(selected.components(separatedBy: "sample").count, 2, selected)
+        XCTAssertEqual(read().trimmingCharacters(in: .whitespaces), "selected 0")
+    }
+
+    func testSwipeOutsideSelection() {
+        app.buttons["Mouse"].tap()
+        word().press(forDuration: 0.9)
+        XCTAssertTrue(app.buttons["Clear selection"].waitForExistence(timeout: 3))
+        // Stay below the system edit menu, which can appear under the word.
+        drag(0.65, 0.79)
+        checkWheel(64)
+        XCTAssertFalse(app.buttons["Clear selection"].exists)
+    }
+
+    func testLongPressOnBlankSpace() {
+        app.buttons["Mouse"].tap()
+        point(0.84, 0.46).press(forDuration: 0.9)
+        let paste = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Paste'")).firstMatch
+        XCTAssertTrue(paste.waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["Clear selection"].exists)
+    }
+
+    func testSelectionHandle() {
+        app.buttons["Mouse"].tap()
+        word().press(forDuration: 0.9)
+        XCTAssertTrue(app.buttons["Clear selection"].waitForExistence(timeout: 3))
+        XCTAssertEqual(app.staticTexts["selection"].label, "sample")
+        word(at: 48).press(forDuration: 0.06, thenDragTo: word(at: 135),
+                           withVelocity: .slow, thenHoldForDuration: 0.1)
+        let text = app.staticTexts["selection"].label
+        XCTAssertTrue(text.contains("sample terminal"), text)
+        XCTAssertEqual(read().trimmingCharacters(in: .whitespaces), "selected 0")
+    }
+
+    func testLongPressDrag() {
+        app.buttons["Mouse"].tap()
+        word().press(forDuration: 0.9, thenDragTo: word(at: 126),
+                     withVelocity: .slow, thenHoldForDuration: 0.15)
+        XCTAssertTrue(app.buttons["Clear selection"].waitForExistence(timeout: 3))
+        let selected = app.staticTexts["selection"].label
+        XCTAssertTrue(selected.contains("sample terminal"), selected)
+        XCTAssertEqual(read().trimmingCharacters(in: .whitespaces), "selected 0")
     }
 }
