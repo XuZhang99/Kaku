@@ -6,6 +6,8 @@ enum TerminalCommand: String, CaseIterable, Identifiable {
     case newSession = "New SSH session"
     case agents = "Agent tools"
     case activity = "Agent activity"
+    case files = "Remote files"
+    case upload = "Upload file or image"
     case workspaces = "Workspaces"
     case right = "Split right"
     case below = "Split below"
@@ -31,6 +33,8 @@ enum TerminalCommand: String, CaseIterable, Identifiable {
         case .newSession: return "plus"
         case .agents, .compose: return "text.bubble"
         case .activity: return "waveform"
+        case .files: return "folder"
+        case .upload: return "arrow.up.doc"
         case .workspaces: return "square.grid.2x2"
         case .right: return SplitAxis.right.symbol
         case .below: return SplitAxis.below.symbol
@@ -54,6 +58,8 @@ enum TerminalCommand: String, CaseIterable, Identifiable {
         case .right, .below: return "d"
         case .zoom: return "\r"
         case .focusPane: return "`"
+        case .files: return "o"
+        case .upload: return "u"
         case .search: return "f"
         case .newSession: return "t"
         case .agents, .activity: return "j"
@@ -75,6 +81,7 @@ enum TerminalCommand: String, CaseIterable, Identifiable {
         switch self {
         case .right, .below: return app.panes.ids.count < PaneTree.maximumPanes
         case .zoom, .focusPane: return app.hasPanes
+        case .files, .upload: return app.active?.phase == .connected
         case .agents, .close: return app.active != nil
         case .compose: return app.active != nil && app.selectionActive
         case .previous, .next: return !app.sessions.isEmpty
@@ -94,6 +101,8 @@ enum TerminalCommand: String, CaseIterable, Identifiable {
             if let i = ids.firstIndex(of: app.focusedID) { app.focusPane(ids[(i + 1) % ids.count]) }
         case .workspaces: app.show(.spaces)
         case .activity: app.show(.activity)
+        case .files: if let tab = app.active { app.show(.files(tab)) }
+        case .upload: if let tab = app.active { app.show(.upload(UploadContext(tab: tab))) }
         case .search: app.beginSearch()
         case .newSession: app.show(.ssh(nil))
         case .agents: if let tab = app.active { app.show(.agents(tab)) }

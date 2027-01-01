@@ -1,6 +1,7 @@
 // Added only to the disposable simulator bundle by prepare-simulator.sh.
 import SwiftUI
 import SwiftTerm
+import UniformTypeIdentifiers
 
 extension Workspace {
     @MainActor func smoke() async {
@@ -121,6 +122,34 @@ extension Workspace {
         guard await waitFor({ first.phase == .connected && screen(first.terminal).contains("Remote terminal ready") }) else {
             mark("SSH failed " + first.message);return
         }
+        do {
+            try await checkSFTP(first)
+            mark("SFTP OK")
+            let project = "/home/tester/project"
+            let source = project + "/Build.swift"
+            sheet = .files(first, project)
+            await shot("Files")
+            sheet = .preview(first, TerminalReference(value: source, line: 8, column: 12, tab: first))
+            await shot("Preview")
+            let text = Data("Update session recovery.\n".utf8)
+            let stage = try StagedFile(bytes: text, name: "Release notes.txt")
+            let provider = NSItemProvider()
+            provider.suggestedName = stage.name
+            provider.registerFileRepresentation(forTypeIdentifier: UTType.plainText.identifier, fileOptions: [], visibility: .all) { completion in
+                completion(stage.url, false, nil)
+                return nil
+            }
+            let dropped = try await StagedFile.from(provider)
+            guard try Data(contentsOf: dropped.url) == text else { mark("Drop staging failed");return }
+            let exported = try ExportedFile(staged: dropped.url, name: stage.name)
+            guard try Data(contentsOf: exported.url) == text, exported.url.lastPathComponent == stage.name else {
+                mark("Export staging failed");return
+            }
+            sheet = .upload(UploadContext(tab: first, provider: provider))
+            await shot("Upload")
+            sheet = nil
+            await pause(550)
+        } catch { mark("SFTP failed " + error.localizedDescription);return }
         terminal.send(txt: "echo kaku\r")
         guard await waitFor({ screen(first.terminal).contains("KAKU-SSH-OK") }) else { mark("Shell failed"); return }
         first.draft = "检查测试\n第二行"
@@ -186,6 +215,12 @@ extension Workspace {
               first.activity.report?.title == "Review code", flagged.first === first, second.activity.report == nil
         else { mark("Agent status failed"); return }
         control = false
+        guard !insertPath("/home/tester/project/Build.swift", tab: first, attempt: "expired"),
+              insertPath("/home/tester/project/Build.swift", tab: first, attempt: first.attempt) else {
+            mark("Path insertion failed");return
+        }
+        terminal.send(txt: "VERIFY")
+        guard await waitFor({ screen(first.terminal).contains("Path inserted") }) else { mark("Quoted path failed");return }
         let date = first.activity.lastChange
         first.terminal.feed(text: "\u{1b}]7501;state=error:id=child\u{7}\u{1b}]9;4;2;0\u{7}")
         guard first.activity.lastChange == date, first.activity.report?.state == .blocked else { mark("Agent precedence failed");return }
@@ -282,5 +317,64 @@ extension Workspace {
         forget(destination)
         guard Destination.load().isEmpty else { mark("Forget failed"); return }
         mark("PASS")
+    }
+}
+
+extension Workspace {
+    @MainActor func checkSFTP(_ tab: RemoteTab) async throws {
+        var path = "/"
+        for name in ["home", "tester", "project"] {
+            let item = try await file("mkdir", on: tab, path: path, name: name)
+            guard let value = item.path else { throw FileIssue("Missing directory") }
+            path = value
+        }
+        _ = try await file("mkdir", on: tab, path: path, name: "Sources")
+        _ = try await file("mkdir", on: tab, path: path, name: "Tests")
+        let original = """
+        import Foundation
+
+        struct Build {
+            let name: String
+            let count: Int
+            func summary() -> String {
+                // Show the current test result.
+                return name + " · " + String(count)
+            }
+        }
+        """
+        let remote = path + "/Build.swift"
+        _ = try await file("create", on: tab, path: path, name: "Build.swift", data: Data(original.utf8))
+        let opened = try await file("read", on: tab, path: remote)
+        guard opened.data == Data(original.utf8), let version = opened.revision else { throw FileIssue("Read mismatch") }
+        let next = Data((original + "\n").utf8)
+        _ = try await file("save", on: tab, path: remote, data: next, revision: version)
+        do {
+            _ = try await file("save", on: tab, path: remote, data: Data(), revision: version)
+            throw FileIssue("Overwrite allowed")
+        } catch {
+            guard error.localizedDescription.contains("changed") else { throw error }
+        }
+        let staged = FileManager.default.temporaryDirectory.appending(path: "kaku-transfer-" + UUID().uuidString)
+        let sink = FileManager.default.temporaryDirectory.appending(path: "kaku-transfer-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: staged); try? FileManager.default.removeItem(at: sink) }
+        let data = Data(repeating: 135, count: 300_000)
+        try data.write(to: staged)
+        var progress: Int64 = 0
+        let uploaded = try await file("upload", on: tab, path: path, name: "Test Output.bin", temp: staged) { n, _ in progress = n }
+        guard let location = uploaded.path, progress == Int64(data.count) else { throw FileIssue("Progress failed") }
+        _ = try await file("download", on: tab, path: location, temp: sink)
+        guard try Data(contentsOf: sink) == data else { throw FileIssue("Download mismatch") }
+        _ = try await file("rename", on: tab, path: location, name: "Output.bin")
+        let folder = try await file("list", on: tab, path: path)
+        guard folder.entries?.count == 4, folder.entries?.contains(where: { $0.name == "Build.swift" && $0.regular }) == true else {
+            throw FileIssue("Directory listing mismatch")
+        }
+        let route = FileLocations(favorites: [path], uploadFolder: path, hostRoot: path, containerRoot: "/work")
+        try setLocations(route, for: tab)
+        guard locations(tab).forTerminal(remote) == "/work/Build.swift",
+              locations(tab).forTerminal(path + "2/test") == path + "2/test",
+              remotePath("/work/Build.swift", tab: tab) == remote,
+              FileLocations.load()[FileEndpoint(tab.destination)] == route,
+              fileCalls.isEmpty else { throw FileIssue("Mapping or cleanup failed") }
     }
 }

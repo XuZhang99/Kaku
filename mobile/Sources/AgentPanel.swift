@@ -18,7 +18,12 @@ struct AgentPanel: View {
                         Spacer()
                         Text("Insert only · No Return")
                     }.font(.caption).foregroundStyle(.secondary)
-                    Button("All agent activity", systemImage: "waveform") { app.show(.activity) }
+                    HStack {
+                        Button("All agent activity", systemImage: "waveform") { app.show(.activity) }
+                        Spacer()
+                        Button("Upload", systemImage: "paperclip") { app.show(.upload(UploadContext(tab: tab))) }
+                            .disabled(tab.phase != .connected)
+                    }.font(.subheadline)
                     group("In the remote shell", tab.agent.commands, columns: 1)
                     group("Inside " + tab.agent.rawValue, tab.agent.shortcuts, columns: 2)
                     HStack {

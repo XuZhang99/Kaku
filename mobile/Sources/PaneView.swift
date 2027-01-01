@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftTerm
+import UniformTypeIdentifiers
 
 extension Workspace {
     var focusedID: String { active?.id ?? PaneTree.localID }
@@ -63,6 +64,12 @@ struct PaneView: View {
                             }
                     }
                     .frame(width: pane.rect.width, height: pane.rect.height).clipped()
+                    .onDrop(of: [.fileURL, .image, .data], isTargeted: nil) { providers in
+                        guard let tab, tab.phase == .connected, app.sheet == nil, let provider = providers.first else { return false }
+                        app.select(tab)
+                        app.show(.upload(UploadContext(tab: tab, provider: provider)))
+                        return true
+                    }
                     .position(x: pane.rect.midX, y: pane.rect.midY)
                 }
                 ForEach(plan.dividers) { divider in

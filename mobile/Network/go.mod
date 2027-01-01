@@ -4,6 +4,7 @@ go 1.27.5
 
 require (
 	github.com/creack/pty v1.1.25-0.20260601142114-9246436fffe8
+	github.com/pkg/sftp v1.13.11
 	golang.org/x/crypto v0.59.0
 	tailscale.com v1.106.8
 )
@@ -40,7 +41,6 @@ require (
 	github.com/mdlayher/socket v0.7.0 // indirect
 	github.com/mitchellh/go-ps v1.0.0 // indirect
 	github.com/pires/go-proxyproto v0.15.0 // indirect
-	github.com/pkg/sftp v1.13.11 // indirect
 	github.com/safchain/ethtool v0.7.0 // indirect
 	github.com/tailscale/certstore v0.1.1-0.20260409135935-3638fb84b77d // indirect
 	github.com/tailscale/gliderssh v0.3.4-0.20261026144310-31f7cf365d3a // indirect

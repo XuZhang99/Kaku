@@ -3,7 +3,7 @@ import SwiftTerm
 
 struct TerminalReference: Identifiable {
     let id = UUID()
-    let value: String
+    var value: String
     var url: URL?
     var line: Int?
     var column: Int?
@@ -95,7 +95,22 @@ struct ReferencePanel: View {
                     if let col = item.column { LabeledContent("Column", value: String(col)) }
                     if let url = item.url {
                         Link("Open in browser", destination: url)
-                    } else if item.tab == nil {
+                    } else if let tab = item.tab {
+                        let remote = app.remotePath(item.value, tab: tab)
+                        if remote != item.value {
+                            Text("SSH path").foregroundStyle(.secondary)
+                            Text(remote).font(.footnote.monospaced()).textSelection(.enabled)
+                        }
+                        Button("View or edit over SFTP", systemImage: "doc.text") {
+                            var source = item
+                            source.value = remote
+                            app.show(.preview(tab, source))
+                        }.disabled(tab.phase != .connected)
+                        Button("Open containing folder", systemImage: "folder") {
+                            let folder = (remote as NSString).deletingLastPathComponent
+                            app.show(.files(tab, folder.isEmpty ? "~" : folder))
+                        }.disabled(tab.phase != .connected)
+                    } else {
                         Button("Preview local file") {
                             localPreview = (try? app.localPreview(item.value)) ?? "This file isn't available in the local workspace."
                         }

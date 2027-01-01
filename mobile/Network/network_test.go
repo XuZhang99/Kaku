@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
 	"tailscale.com/net/netns"
 	"tailscale.com/tailcfg"
@@ -32,6 +33,7 @@ func serveFixture(conn net.Conn, config *ssh.ServerConfig) {
 	}
 	defer transport.Close()
 	go ssh.DiscardRequests(reqs)
+	files := sftp.InMemHandler()
 	for opening := range chans {
 		if opening.ChannelType() != "session" {
 			opening.Reject(ssh.UnknownChannelType, "sessions only")
@@ -41,55 +43,73 @@ func serveFixture(conn net.Conn, config *ssh.ServerConfig) {
 		if err != nil {
 			return
 		}
-		defer ch.Close()
-		for req := range requests {
-			switch req.Type {
-			case "pty-req", "window-change":
-				req.Reply(true, nil)
-			case "shell":
-				req.Reply(true, nil)
-				fmt.Fprint(ch, "\x1b[32mRemote terminal ready\x1b[0m\r\n$ ")
-				go func() {
-					expect := func(s string) bool {
-						buf := make([]byte, len(s))
-						_, err := io.ReadFull(ch, buf)
-						return err == nil && string(buf) == s
-					}
-					if !expect("echo kaku\r") {
-						return
-					}
-					fmt.Fprint(ch, "echo kaku\r\n\x1b[35mKAKU-SSH-OK\x1b[0m\r\n$ ")
-					if !expect("codex resume") || !expect("claude --continue") {
-						return
-					}
-					fmt.Fprint(ch, "\r\nCLI shortcuts received\r\n\x1b[?2004h")
-					if !expect("\x1b[200~检查测试\n第二行\x1b[201~") || !expect("\x1b[200~/diff\x1b[201~") {
-						return
-					}
-					fmt.Fprint(ch, "Draft received\r\n\x1b[?2004l")
-					if !expect("DONE") {
-						return
-					}
-					fmt.Fprint(ch, "\x1b]7501;?\x07\x1b[c")
-					if !expect("\x1b]7501;?\x1b\\\x1b[?65") {
-						return
-					}
-					for i := 0; i < 60; i++ {
-						var b [1]byte
-						if _, err := io.ReadFull(ch, b[:]); err != nil {
-							return
-						}
-						if b[0] == 'c' {
-							fmt.Fprint(ch, "Session intact\r\n$ \x1b]7;file://build-mac/home/tester/project\x07")
-							fmt.Fprint(ch, "\x1b]7501;state=working:app=claude-code\x07")
-							fmt.Fprint(ch, "\x1b]7501;state=blocked:app=claude-code:kind=permission:progress=40:title=UmV2aWV3IGNvZGU=:msg=UmV2aWV3IHRoZSBjaGFuZ2VzPw==\x07")
-							return
-						}
-					}
-				}()
-			default:
+		go serveChannel(ch, requests, files)
+	}
+}
+
+func serveChannel(ch ssh.Channel, requests <-chan *ssh.Request, files sftp.Handlers) {
+	defer ch.Close()
+	for req := range requests {
+		switch req.Type {
+		case "pty-req", "window-change":
+			req.Reply(true, nil)
+		case "subsystem":
+			var message struct{ Name string }
+			if ssh.Unmarshal(req.Payload, &message) != nil || message.Name != "sftp" {
 				req.Reply(false, nil)
+				return
 			}
+			req.Reply(true, nil)
+			server := sftp.NewRequestServer(ch, files)
+			defer server.Close()
+			_ = server.Serve()
+			return
+		case "shell":
+			req.Reply(true, nil)
+			fmt.Fprint(ch, "\x1b[32mRemote terminal ready\x1b[0m\r\n$ ")
+			go func() {
+				expect := func(s string) bool {
+					buf := make([]byte, len(s))
+					_, err := io.ReadFull(ch, buf)
+					return err == nil && string(buf) == s
+				}
+				if !expect("echo kaku\r") {
+					return
+				}
+				fmt.Fprint(ch, "echo kaku\r\n\x1b[35mKAKU-SSH-OK\x1b[0m\r\n$ ")
+				if !expect("codex resume") || !expect("claude --continue") {
+					return
+				}
+				fmt.Fprint(ch, "\r\nCLI shortcuts received\r\n\x1b[?2004h")
+				if !expect("\x1b[200~检查测试\n第二行\x1b[201~") || !expect("\x1b[200~/diff\x1b[201~") {
+					return
+				}
+				fmt.Fprint(ch, "Draft received\r\n\x1b[?2004l")
+				if !expect("DONE") {
+					return
+				}
+				fmt.Fprint(ch, "\x1b]7501;?\x07\x1b[c")
+				if !expect("\x1b]7501;?\x1b\\\x1b[?65") {
+					return
+				}
+				for i := 0; i < 60; i++ {
+					var b [1]byte
+					if _, err := io.ReadFull(ch, b[:]); err != nil {
+						return
+					}
+					if b[0] == 'c' {
+						fmt.Fprint(ch, "Session intact\r\n$ \x1b]7;file://build-mac/home/tester/project\x07")
+						fmt.Fprint(ch, "\x1b]7501;state=working:app=claude-code\x07")
+						fmt.Fprint(ch, "\x1b]7501;state=blocked:app=claude-code:kind=permission:progress=40:title=UmV2aWV3IGNvZGU=:msg=UmV2aWV3IHRoZSBjaGFuZ2VzPw==\x07")
+						if expect("'/work/Build.swift'") && expect("VERIFY") {
+							fmt.Fprint(ch, "Path inserted\r\n")
+						}
+						return
+					}
+				}
+			}()
+		default:
+			req.Reply(false, nil)
 		}
 	}
 }

@@ -56,6 +56,9 @@ struct TerminalHome: View {
         .background(HardwareShortcuts())
         .sheet(item: $app.sheet) { screen in
             switch screen {
+            case .files(let tab, let path): FileBrowser(tab: tab, initialPath: path)
+            case .preview(let tab, let item): FileEditor(tab: tab, item: item)
+            case .upload(let context): UploadPanel(context: context)
             case .activity: ActivityPanel()
             case .spaces: WorkspacePanel()
             case .split(let axis): SplitPicker(axis: axis)
@@ -117,6 +120,10 @@ struct TerminalHome: View {
     }
 
     @ViewBuilder private func actions(_ tab: RemoteTab) -> some View {
+        if tab.phase == .connected {
+            Button("Remote files", systemImage: "folder") { app.select(tab); app.show(.files(tab)) }
+            Button("Upload", systemImage: "arrow.up.doc") { app.select(tab); app.show(.upload(UploadContext(tab: tab))) }
+        }
         Button("Project shortcuts", systemImage: "folder.badge.gearshape") { app.show(.project(tab)) }
         if tab.hasLogin && tab.phase == .closed {
             Button("Sign in again", systemImage: "key") { app.show(.authenticate(tab)) }
@@ -214,6 +221,9 @@ struct TerminalHome: View {
                 row("New SSH", icon: "plus") { app.show(.ssh(nil)) }
                 Divider().padding(.vertical, 4)
                 row("Agent activity", icon: "waveform", subtitle: app.flagged.isEmpty ? nil : "\(app.flagged.count) need attention") { app.show(.activity) }
+                if let tab = app.active, tab.phase == .connected {
+                    row("Remote files", icon: "folder") { app.show(.files(tab)) }
+                }
                 row("Workspaces", icon: "square.grid.2x2") { app.show(.spaces) }
                 row("Find", icon: "magnifyingglass") { app.beginSearch() }
                 row("Settings", icon: "gearshape") { app.show(.settings) }

@@ -16,7 +16,9 @@ private struct Event: Decodable {
     let id, value, login: String?
     let data: Data?
     let peers: [Peer]?
+    let file: FileReply?
     enum CodingKeys: String, CodingKey {
+        case file = "File"
         case retry = "Retry", type = "Type", id = "ID", value = "Value", login = "Login", data = "Data", peers = "Peers"
     }
 }
@@ -30,10 +32,14 @@ struct TerminalSurface: UIViewRepresentable {
 final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
     enum Screen: Identifiable {
         case activity
+        case files(RemoteTab, String? = nil), preview(RemoteTab, TerminalReference), upload(UploadContext)
         case network, themes, settings, palette, reference(TerminalReference), ssh(Peer?, Destination? = nil), agents(RemoteTab)
         case spaces, split(SplitAxis), splitSSH(SplitAxis, Peer?, Destination? = nil), authenticate(RemoteTab), project(RemoteTab)
         var id: String {
             switch self {
+            case .files(let tab, _): return "files-" + tab.id
+            case .preview(_, let item): return "preview-" + item.id.uuidString
+            case .upload(let context): return context.id.uuidString
             case .activity: return "activity"
             case .spaces: return "spaces"
             case .split(let axis): return axis.rawValue
@@ -50,6 +56,8 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
             }
         }
     }
+    @Published var fileLocations = FileLocations.load()
+    var fileCalls: [String: FileCall] = [:]
     @Published var panes: PaneTree = .leaf(PaneTree.localID)
     @Published var maximized = false
     @Published var spaces = SavedSpace.load()
@@ -93,6 +101,7 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
         theme = current
         console = current.terminal()
         super.init()
+        StagedFile.cleanupOrphans()
         installNotifications()
         configure(console)
         console.feed(text: local.welcome)
@@ -129,7 +138,7 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
         for tab in sessions { next.apply(to: tab.terminal) }
     }
 
-    private func command(_ action: String, _ values: [String: Any] = [:], tab: RemoteTab? = nil) {
+    func command(_ action: String, _ values: [String: Any] = [:], tab: RemoteTab? = nil) {
         var body = values
         body["Action"] = action
         body["ID"] = tab?.attempt ?? ""
@@ -179,6 +188,7 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
         tab.retry?.cancel()
         tab.retry = nil
         endActivity(tab)
+        failFiles(tab)
         command("close", tab: tab)
         tab.terminal.terminalDelegate = nil
         sessions.remove(at: index)
@@ -310,6 +320,8 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
         }
         guard let tab = sessions.first(where: { $0.attempt == event.id }) else { return }
         switch event.type {
+        case "file", "transfer":
+            if let reply = event.file { fileReply(reply, from: tab, progress: event.type == "transfer") }
         case "output":
             if let bytes = event.data {
                 (tab.terminal as? KakuTerminal)?.feedHost(bytes)
@@ -333,6 +345,7 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
         case "end":
             if tab.phase == .connected, Date().timeIntervalSince(tab.connectedAt) > 20 { tab.failures = 0 }
             endActivity(tab)
+            failFiles(tab)
             tab.message = event.value ?? "Session ended"
             tab.phase = .closed
             if tab === active { control = false }

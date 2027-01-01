@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/crypto/ssh"
 	"tailscale.com/ipn/ipnstate"
 	"tailscale.com/tsnet"
 	"tailscale.com/types/logger"
@@ -28,6 +29,7 @@ type request struct {
 	Port, Cols, Rows                      int
 	Data                                  []byte
 	Tail, Allow                           bool
+	File                                  *fileRequest
 }
 type peer struct {
 	Name, IP string
@@ -35,12 +37,13 @@ type peer struct {
 }
 type event struct {
 	Type  string
-	ID    string `json:",omitempty"`
-	Value string `json:",omitempty"`
-	Data  []byte `json:",omitempty"`
-	Login string `json:",omitempty"`
-	Retry bool   `json:",omitempty"`
-	Peers []peer `json:",omitempty"`
+	File  *fileReply `json:",omitempty"`
+	ID    string     `json:",omitempty"`
+	Value string     `json:",omitempty"`
+	Data  []byte     `json:",omitempty"`
+	Login string     `json:",omitempty"`
+	Retry bool       `json:",omitempty"`
+	Peers []peer     `json:",omitempty"`
 }
 
 var events = make(chan event, 64)
@@ -120,6 +123,14 @@ func handle(r request) {
 			return
 		}
 		switch r.Action {
+		case "file":
+			c.startFile(r.File)
+		case "cancelFile":
+			if r.File != nil {
+				if cancel := c.files[r.File.ID]; cancel != nil {
+					cancel()
+				}
+			}
 		case "probe":
 			select {
 			case c.probe <- struct{}{}:
@@ -250,6 +261,8 @@ type connection struct {
 	verify chan bool
 	input  chan request
 	probe  chan struct{}
+	client *ssh.Client
+	files  map[string]context.CancelFunc
 }
 
 func (c *connection) send(e event) bool {

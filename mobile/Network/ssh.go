@@ -168,13 +168,14 @@ func (c *connection) shell(r request, node *tsnet.Server, l login) event {
 		return event{Value: "The server refused the shell."}
 	}
 	raw.SetDeadline(time.Time{})
-	if r.Token != "" {
-		state.Lock()
-		if c.ctx.Err() == nil {
+	state.Lock()
+	if c.ctx.Err() == nil {
+		c.client = client
+		if r.Token != "" {
 			state.saved[r.Token] = l
 		}
-		state.Unlock()
 	}
+	state.Unlock()
 	c.send(event{Type: "ready", Value: l.pin})
 	done := make(chan error, 1)
 	go func() { done <- session.Wait() }()

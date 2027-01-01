@@ -1,4 +1,4 @@
-# Kaku Mobile 0.6
+# Kaku Mobile 0.7
 
 Native SwiftUI and UIKit terminal for iPhone and iPad, targeting iOS and iPadOS 17 or later on arm64. The app embeds SwiftTerm and a Go SSH client with an in-process Tailscale node. It runs independently of the macOS Kaku GUI.
 
@@ -70,6 +70,15 @@ Open **Agent activity** (⇧⌘J) from the session menu, iPad sidebar or Agent t
 
 - Screen-based estimates for Codex and Claude Code are labeled. They can miss or misclassify prompts, especially with non-English output. Full reporting depends on the remote CLI and any tmux layer passing signals through. Kaku installs no hooks or settings.
 - Turn on **Local notifications** explicitly in Settings for generic background alerts. Session names, titles, messages and terminal contents are excluded. No push service or continuous background SSH session is provided. iOS suspension can delay or prevent these alerts.
+
+## Files and code
+
+Open **Remote files** (⌘O) on a connected tab. The server must provide SFTP. The browser opens a separate channel on the same authenticated SSH connection, including over Tailscale. Enter a path, go up a folder, filter filenames, star favorites or show hidden entries. Use the menu to create a folder or text file. Each row offers rename, copy or insert path, and download to Files for regular files.
+
+- **Upload** (⌘U) accepts Files, photos, screenshots and pasted images. Drop one file or image onto a remote pane to prepare an upload. Review the host, filename and directory before confirming. Photos may include location metadata. Files cannot exceed 256 MB. Progress and cancellation apply to the current transfer.
+- Existing names are protected against accidental replacement. An optional paste uses the quoted path returned by the connected session. It checks the session and connection attempt again and does not add Return. Use **Folders & container paths** to map a host directory to an existing shared container mount. This also maps file references back to SSH paths. No Docker commands run.
+- Tap a UTF-8 text file up to 512 KB to preview or edit it. Use line numbers to jump. A tapped terminal path opens a confirmation view first. Relative paths use the remote OSC 7 directory, the project folder or the SSH home. The browser skips control characters in filenames and does not preview symbolic links or special files.
+- A save compares the current content to the version opened, preserves ordinary permission bits and uses a sibling temporary file with the SFTP POSIX rename extension. Concurrent modifications after this check are still possible. Replacing an inode may change ownership or extended metadata. Use **Save a copy** when the original changed or atomic replacement is unavailable. After losing a connection, check the destination before retrying.
 
 ## Verification
 
