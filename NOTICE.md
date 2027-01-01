@@ -1,29 +1,8 @@
-# Attribution and Bundled Assets
+# Kaku Mobile attribution
 
-These notices used to sit at the end of `LICENSE.md`. They were moved here so
-that file contains nothing but the MIT text, which is what license detectors
-match against.
+Kaku Mobile uses the Kaku palettes, prompt artwork and JetBrains Mono font from Kaku revision `02e4f4a5`. Kaku derives from WezTerm by Wez Furlong. The [MIT license](LICENSE.md) preserves the original copyright notices.
 
-## WezTerm
-
-Kaku is a customized fork of [WezTerm](https://github.com/wez/wezterm), created
-by Wez Furlong. Deep gratitude to Wez for building such a powerful terminal
-engine. The MIT copyright notice in `LICENSE.md` covers both the original
-WezTerm code and Kaku's changes.
-
-## Bundled fonts
-
-`assets/fonts` ships these typefaces, each with the licence text its upstream
-project distributes:
-
-- **JetBrains Mono** (Regular, Medium, SemiBold), from
-  [JetBrains/JetBrainsMono](https://github.com/JetBrains/JetBrainsMono).
-  SIL Open Font License 1.1, full text in
-  [`assets/fonts/JetBrainsMono-OFL.txt`](assets/fonts/JetBrainsMono-OFL.txt).
-- **Symbols Nerd Font Mono**, from
-  [ryanoasis/nerd-fonts](https://github.com/ryanoasis/nerd-fonts).
-  That project licenses its patched fonts under OFL 1.1 and its own source
-  files under MIT, and the folder shipping this font carries the MIT text. Its
-  combined licensing document is reproduced whole in
-  [`assets/fonts/SymbolsNerdFont-LICENSE.txt`](assets/fonts/SymbolsNerdFont-LICENSE.txt)
-  rather than excerpted, so the terms are not narrowed by this repository.
+- [JetBrains Mono Regular](mobile/Resources/JetBrainsMono-Regular.ttf) comes from [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono). The [bundled notices](mobile/Resources/Notices.txt) include the SIL Open Font License 1.1 and the Kaku and SwiftTerm notices.
+- [SwiftTerm](mobile/Packages/SwiftTerm) is an iOS adaptation of SwiftTerm 1.21.0. Its [license](mobile/Packages/SwiftTerm/LICENSE) accompanies the source.
+- [Network notices](mobile/Resources/NetworkNotices.txt) cover Go and the networking dependencies, including Tailscale.
+- [Theme palettes](mobile/Tools/Palettes.json) retain author and source information where available.

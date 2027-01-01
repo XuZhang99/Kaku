@@ -1,9 +1,0 @@
-[package]
-name = "kaku-unicode-names"
-version = "0.1.0"
-edition = "2021"
-publish = false
-description = "Unicode name table for the character selector, stored zstd-compressed. Regenerate with regenerate.sh."
-
-[dependencies]
-zstd.workspace = true
