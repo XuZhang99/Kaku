@@ -102,6 +102,7 @@ struct SettingsPanel: View {
                             Text(app.theme.name).foregroundStyle(.secondary).lineLimit(1)
                         }
                     }
+                    AppIconLink()
                     NavigationLink { DisplayPreferences() } label: { Label("Font & cursor", systemImage: "textformat.size") }
                 }.listRowBackground(app.theme.surface)
                 Section("Terminal") {

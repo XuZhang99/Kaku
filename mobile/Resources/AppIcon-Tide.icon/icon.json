@@ -1,0 +1,100 @@
+{
+  "fill-specializations": [
+    {
+      "value": {
+        "linear-gradient": [
+          "extended-srgb:0.14510,0.60392,0.91373,1.00000",
+          "extended-srgb:0.00000,0.20000,0.66667,1.00000"
+        ]
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "linear-gradient": [
+          "extended-srgb:0.00000,0.21569,0.51765,1.00000",
+          "extended-srgb:0.00000,0.07451,0.27843,1.00000"
+        ]
+      }
+    }
+  ],
+  "groups": [
+    {
+      "layers": [
+        {
+          "image-name": "Crown.svg",
+          "name": "Crown",
+          "fill": {
+            "linear-gradient": [
+              "extended-srgb:1.00000,1.00000,1.00000,1.00000",
+              "extended-srgb:0.47451,1.00000,0.93725,1.00000"
+            ]
+          }
+        }
+      ],
+      "name": "Crown",
+      "lighting": "combined",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.35
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.15
+      }
+    },
+    {
+      "layers": [
+        {
+          "image-name": "Return.svg",
+          "name": "Return",
+          "fill": {
+            "linear-gradient": [
+              "extended-srgb:0.01176,0.74510,0.71373,1.00000",
+              "extended-srgb:0.29412,1.00000,0.80784,1.00000"
+            ]
+          }
+        }
+      ],
+      "name": "Return",
+      "lighting": "combined",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.35
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.15
+      }
+    },
+    {
+      "layers": [
+        {
+          "image-name": "Cursor.svg",
+          "name": "Cursor",
+          "fill": {
+            "linear-gradient": [
+              "extended-srgb:1.00000,1.00000,1.00000,1.00000",
+              "extended-srgb:0.97647,0.99608,1.00000,1.00000"
+            ]
+          }
+        }
+      ],
+      "name": "Cursor",
+      "lighting": "combined",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.35
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.15
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "iOS"
+    ]
+  }
+}

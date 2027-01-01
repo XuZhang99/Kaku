@@ -88,6 +88,62 @@ import XCTest
         title("Workspaces")
     }
 
+    #if targetEnvironment(simulator)
+    func testAppIcons() {
+        func openGallery() {
+            if app.buttons["sidebar.settings"].exists {
+                tap("sidebar.settings")
+            } else {
+                tap("Switch sessions")
+                tap("Settings")
+            }
+            title("Settings")
+            tap("settings.appIcon")
+            title("App Icon")
+        }
+        func save(_ name: String) {
+            let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            attachment.name = name
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+        func change(_ name: String) {
+            let button = app.buttons["icon." + name]
+            XCTAssertTrue(button.isEnabled)
+            button.tap()
+            let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+            let alert = springboard.alerts.firstMatch
+            if alert.waitForExistence(timeout: 2), alert.buttons["OK"].exists {
+                alert.buttons["OK"].tap()
+            } else if app.alerts.firstMatch.exists {
+                app.alerts.firstMatch.buttons["OK"].tap()
+            }
+            XCTAssertTrue(button.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        }
+        openGallery()
+        for name in ["Kaku", "Frost", "Tide", "Sunset", "Iris", "Classic"] {
+            XCTAssertTrue(app.buttons["icon." + name].waitForExistence(timeout: 3))
+        }
+        XCTAssertTrue(app.buttons["icon.Kaku"].isSelected)
+        save("Icons-default")
+        for mode in ["Dark", "Clear", "Tinted", "Default"] {
+            app.segmentedControls.buttons[mode].tap()
+            XCTAssertTrue(app.segmentedControls.buttons[mode].isSelected)
+            XCTAssertTrue(app.buttons["icon.Kaku"].isSelected)
+            if mode == "Clear" { save("Icons-clear") }
+        }
+        change("Sunset")
+        save("Icons-sunset")
+        app.terminate()
+        app.launch()
+        openGallery()
+        XCTAssertTrue(app.buttons["icon.Sunset"].isSelected)
+        for name in ["Frost", "Tide", "Iris", "Classic", "Kaku"] {
+            change(name)
+        }
+    }
+    #endif
+
     func testThemes() {
         tap("Themes")
         title("Themes")

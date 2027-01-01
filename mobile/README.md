@@ -13,6 +13,7 @@ The initial Local console implements a small set of commands in the app's Docume
 Tap the **palette** in the terminal header or use **Settings → Themes**. Tap a theme to apply it immediately. The preview is an example, and no command is sent to your shell. The default is Kaku Dark. Browse the 1,005 bundled themes offline, search by name, filter by brightness or tap a star to keep a favorite.
 
 - Selecting a theme sets a fixed appearance and remembers it as the latest light or dark choice. For a custom day and night pair, choose one light theme, choose one dark theme, then enable **Follow system**. The two names under the switch show which pair is active. Disabling it keeps the current theme.
+- **Settings → App Icon** offers Kaku, Frost, Tide, Sunset, Iris and Classic. Select an icon to apply it. The Default, Dark, Clear and Tinted controls preview system styles. Set the actual style and tint on your Home Screen.
 - The same theme is applied to local and remote terminals, including inactive tabs and new sessions. The app updates the foreground, background, cursor, selection, 16 ANSI colors and interface controls without clearing terminal buffers or reconnecting. Applications that send their own RGB colors can still override the terminal defaults.
 - Preferences and favorites are saved on this device. No theme data is fetched at runtime. The palette catalog comes from Kaku’s desktop schemes and retains available author and origin metadata. Mobile adapts interface contrast and selected ANSI entries for SwiftTerm. Desktop Lua overrides and indexed color remaps are outside this catalog.
 
@@ -111,4 +112,4 @@ The suite also exercises keyboard command dispatch with and without terminal foc
 
 ## Attribution
 
-Kaku at 02e4f4a5 supplied the desktop palette, icon and JetBrains Mono font. The SwiftTerm integration follows the native approach in Kaku's historical 7fdb6d12 client with a separate transport. Packages/SwiftTerm contains v1.21.0 library sources with a static build identity and a library-only manifest. See Resources/Notices.txt, Resources/NetworkNotices.txt and Packages/SwiftTerm/LICENSE.
+Kaku at 02e4f4a5 supplied the desktop palette, the original prompt mark and JetBrains Mono font. The mobile icons use layered SVG artwork in Resources/AppIcon*.icon. After editing them with Icon Composer, run `Tools/render-icon-previews.sh` with Xcode 27 to refresh the Settings previews. The SwiftTerm integration follows the native approach in Kaku's historical 7fdb6d12 client with a separate transport. Packages/SwiftTerm contains v1.21.0 library sources with a static build identity and a library-only manifest. See Resources/Notices.txt, Resources/NetworkNotices.txt and Packages/SwiftTerm/LICENSE.
