@@ -6,10 +6,6 @@ struct GitComparison {
     let text: String
     let truncated: Bool
     let date = Date()
-    var attachment: String {
-        let preview = String(decoding: text.utf8.prefix(64000), as: UTF8.self)
-        return preview + (truncated || preview != text ? "\n[Diff truncated]" : "")
-    }
 }
 
 extension Workspace {
@@ -84,23 +80,18 @@ struct GitDiff: View {
                     Spacer()
                     if let diff, !diff.isEmpty {
                         ShareLink(item: diff) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel("Share diff")
-                        Button("Review", systemImage: "sparkles") {
-                            if let current { app.assistant(.review, context: current.attachment, tab: tab) }
-                        }.buttonStyle(.borderedProminent).foregroundStyle(app.theme.onAccent)
-                            .disabled(tab.assistant.generating)
                     }
                 }.padding(.horizontal).padding(.bottom, 10)
                 if let issue { Text(issue).font(.footnote).foregroundStyle(app.theme.caution).padding(.horizontal) }
                 if let diff, !diff.isEmpty {
-                    if truncated || diff.utf8.count > 64000 {
-                        Text(truncated ? "Displaying the first 512 KB. Review includes up to 64 KB." :
-                                "Review includes the first 64 KB. Edit the attachment to narrow it down.")
+                    if truncated {
+                        Text("Displaying the first 512 KB.")
                             .font(.footnote).foregroundStyle(app.theme.caution).padding(.horizontal)
                     }
                     SourceView(diff, diff: true)
                 } else {
                     ContentUnavailableView(loaded ? "No changes" : "Compare tracked files", systemImage: "arrow.left.arrow.right",
-                        description: Text(loaded ? "Try a different comparison." : "Load a read-only Git diff on the SSH host. Review opens a draft in Assistant. Nothing goes to the model until you send it."))
+                        description: Text(loaded ? "Try a different comparison." : "Load a read-only Git diff on the SSH host."))
                 }
             }
             .background(app.theme.base)

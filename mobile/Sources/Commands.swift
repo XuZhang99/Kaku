@@ -6,11 +6,7 @@ enum TerminalCommand: String, CaseIterable, Identifiable {
     case newSession = "New SSH session"
     case agents = "Agent tools"
     case activity = "Agent activity"
-    case assistant = "Kaku Assistant"
-    case generate = "Generate a command"
-    case explain = "Explain selection"
-    case fix = "Diagnose last failure or output"
-    case diff = "Review Git diff"
+    case diff = "Git diff"
     case files = "Remote files"
     case upload = "Upload file or image"
     case workspaces = "Workspaces"
@@ -37,10 +33,6 @@ enum TerminalCommand: String, CaseIterable, Identifiable {
         case .search: return "magnifyingglass"
         case .newSession: return "plus"
         case .agents, .compose: return "text.bubble"
-        case .assistant: return "sparkles"
-        case .generate: return "chevron.left.forwardslash.chevron.right"
-        case .explain: return "text.quote"
-        case .fix: return "wrench.and.screwdriver"
         case .diff: return "arrow.left.arrow.right"
         case .activity: return "waveform"
         case .files: return "folder"
@@ -68,7 +60,6 @@ enum TerminalCommand: String, CaseIterable, Identifiable {
         case .right, .below: return "d"
         case .zoom: return "\r"
         case .focusPane: return "`"
-        case .assistant: return "l"
         case .files: return "o"
         case .upload: return "u"
         case .search: return "f"
@@ -92,8 +83,6 @@ enum TerminalCommand: String, CaseIterable, Identifiable {
         switch self {
         case .right, .below: return app.panes.ids.count < PaneTree.maximumPanes
         case .zoom, .focusPane: return app.hasPanes
-        case .fix: return app.active != nil && app.active?.assistant.generating == false
-        case .explain: return app.selectionActive && !(app.active?.assistant ?? app.localAssistant).generating
         case .files, .upload, .diff: return app.active?.phase == .connected
         case .agents, .close: return app.active != nil
         case .compose: return app.active != nil && app.selectionActive
@@ -113,13 +102,6 @@ enum TerminalCommand: String, CaseIterable, Identifiable {
             let ids = app.panes.ids
             if let i = ids.firstIndex(of: app.focusedID) { app.focusPane(ids[(i + 1) % ids.count]) }
         case .workspaces: app.show(.spaces)
-        case .assistant: app.assistant(tab: app.active)
-        case .generate: app.assistant(.command, tab: app.active)
-        case .explain: app.assistant(.explain, context: app.terminal.getSelection(), tab: app.active)
-        case .fix:
-            if let tab = app.active {
-                app.assistant(.fix, context: tab.activity.lastFailure ?? tab.terminal.recentOutput(), tab: tab)
-            }
         case .diff: if let tab = app.active { app.show(.diff(tab)) }
         case .activity: app.show(.activity)
         case .files: if let tab = app.active { app.show(.files(tab)) }

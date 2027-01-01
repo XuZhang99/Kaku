@@ -31,7 +31,7 @@ struct TerminalSurface: UIViewRepresentable {
 
 final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
     enum Screen: Identifiable {
-        case activity, assistant(RemoteTab?), diff(RemoteTab)
+        case activity, diff(RemoteTab)
         case files(RemoteTab, String? = nil), preview(RemoteTab, TerminalReference), upload(UploadContext)
         case network, themes, settings, palette, reference(TerminalReference), ssh(Peer?, Destination? = nil), agents(RemoteTab)
         case spaces, split(SplitAxis), splitSSH(SplitAxis, Peer?, Destination? = nil), authenticate(RemoteTab), project(RemoteTab)
@@ -40,7 +40,6 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
             case .files(let tab, _): return "files-" + tab.id
             case .preview(_, let item): return "preview-" + item.id.uuidString
             case .upload(let context): return context.id.uuidString
-            case .assistant(let tab): return "assistant-" + (tab?.id ?? "local")
             case .diff(let tab): return "diff-" + tab.id
             case .activity: return "activity"
             case .spaces: return "spaces"
@@ -58,9 +57,6 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
             }
         }
     }
-    @Published var assistantConfig = AssistantConfig.load()
-    let localAssistant = AssistantChat()
-    var sessionKey: (scope: String, value: String)?
     @Published var fileLocations = FileLocations.load()
     var fileCalls: [String: FileCall] = [:]
     @Published var panes: PaneTree = .leaf(PaneTree.localID)
@@ -193,7 +189,6 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
         guard let index = sessions.firstIndex(where: { $0 === tab }) else { return }
         tab.retry?.cancel()
         tab.retry = nil
-        tab.assistant.clear()
         endActivity(tab)
         failFiles(tab)
         command("close", tab: tab)

@@ -88,22 +88,7 @@ import XCTest
         title("Workspaces")
     }
 
-    func testAssistantAndTheme() {
-        tap("Kaku Assistant")
-        title("Kaku Assistant")
-        tap("Generate a shell command")
-        let draft = app.textFields.firstMatch
-        XCTAssertTrue(draft.waitForExistence(timeout: 4))
-        draft.tap()
-        draft.typeText("show the current directory")
-        tap("Assistant actions")
-        tap("Assistant settings")
-        title("Assistant settings")
-        XCTAssertTrue(app.secureTextFields.firstMatch.waitForExistence(timeout: 4))
-        tap("Cancel")
-        title("Kaku Assistant")
-        XCTAssertEqual(app.textFields.firstMatch.value as? String, "show the current directory")
-        tap("Done")
+    func testThemes() {
         tap("Themes")
         title("Themes")
     }

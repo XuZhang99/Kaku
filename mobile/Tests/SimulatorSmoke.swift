@@ -78,9 +78,14 @@ extension Workspace {
         terminal.send(txt: "help\r")
         await pause(500)
         guard screen(console).contains("Local commands"), screen(console).contains("本地测试") else { mark("Local failed");return }
+        // Start with the keyboard dismissed even if the simulator restored
+        // focus to the console. The second pass explicitly focuses it.
+        if console.isFirstResponder { _ = console.resignFirstResponder() }
+        guard let receiver = shortcutReceiver, await waitFor({ receiver.isFirstResponder }) else {
+            mark("Initial shortcut focus failed");return
+        }
         await shot("Local")
-        // Exercise UIKit's responder chain independently of the virtual
-        // keyboard timing in XCUITest. No typed character enters the shell.
+        // Exercise UIKit's responder chain without typing into the shell.
         func shortcut(_ key: String, from responder: UIResponder) -> Bool {
             guard responder.isFirstResponder, let command = responder.keyCommands?.first(where: {
                 $0.input == key && $0.modifierFlags == .command
@@ -90,10 +95,13 @@ extension Workspace {
         let normalSize = settings.fontSize
         guard HardwareShortcuts.isLocal("f", modifiers: .command, in: self),
               HardwareShortcuts.isLocal("P", modifiers: [.command, .shift], in: self),
+              !HardwareShortcuts.isLocal("l", modifiers: .command, in: self),
               !HardwareShortcuts.isLocal("f", modifiers: .control, in: self),
               !HardwareShortcuts.isLocal("c", modifiers: .control, in: self),
-              !HardwareShortcuts.isLocal("o", modifiers: [.command, .alternate], in: self),
-              let receiver = shortcutReceiver, shortcut("=", from: receiver), settings.fontSize == normalSize + 1,
+              !HardwareShortcuts.isLocal("o", modifiers: [.command, .alternate], in: self) else {
+            mark("Shortcut routing failed");return
+        }
+        guard shortcut("=", from: receiver), settings.fontSize == normalSize + 1,
               shortcut("0", from: receiver), settings.fontSize == normalSize else { mark("Keyboard focus failed");return }
         console.feed(text: "\u{1b}[>31u")
         guard !console.getTerminal().keyboardEnhancementFlags.isEmpty,
@@ -200,36 +208,13 @@ extension Workspace {
             guard comparison.text.contains("+    let count: Int"), !comparison.truncated else { mark("Diff failed");return }
             sheet = .diff(first)
             await shot("Diff")
-            first.terminal.feed(text: "swiftc Build.swift\r\n\u{1b}]133;C\u{7}error: cannot open Build.swift\r\n\u{1b}]133;D;1\u{7}$ ")
-            guard first.activity.exitCode == 1, let failedOutput = first.activity.lastFailure,
-                  failedOutput.contains("error: cannot open Build.swift") else { mark("Exit capture failed");return }
-            let chat = first.assistant
-            let config = OfflineModel.config
-            let scope = config.scope!
-            let token = UUID().uuidString
-            try saveAssistant(config, key: token, remember: true)
-            defer { try? AssistantVault.remove(scope) }
-            guard try apiToken(for: config) == token, try apiToken(for: AssistantConfig()).isEmpty,
-                  AssistantConfig.load() == config else { mark("Key isolation failed");return }
-            try saveAssistant(config, key: "", remember: false)
-            guard try AssistantVault.token(scope) == nil, try apiToken(for: config) == token else { mark("Transient key failed");return }
-            assistant(.review, context: comparison.attachment, tab: first)
-            guard chat.intent == .review, chat.context == comparison.text, chat.messages.isEmpty,
-                  localAssistant.context.isEmpty else { mark("Diff attachment failed");return }
-            await shot("Draft")
-            chat.prepare(.fix, context: failedOutput + "\napi_key=example-secret")
-            chat.draft = "How can I fix this build?"
-            let request = try chat.review(config: config)
-            guard request.model == "fast-test", !request.included.contains("example-secret") else { mark("Review privacy failed");return }
-            await chat.submit(request, token: "", transport: OfflineModel.transport).value
-            guard !chat.generating, chat.messages.last?.text == OfflineModel.sample,
-                  AssistantBlock.parse(OfflineModel.sample).compactMap(\.command) == ["ls -l Sources/Build.swift"],
-                  AssistantBlock.parse("\u{60}\u{60}\u{60}sh\npwd\nls\n\u{60}\u{60}\u{60}").compactMap(\.command).isEmpty,
-                  localAssistant.messages.isEmpty else { mark("Assistant reply failed " + (chat.problem ?? ""));return }
-            await shot("Assistant")
-            chat.clear()
             sheet = nil
-            try saveAssistant(AssistantConfig(), key: "", remember: false)
+            first.activity.hint = "codex"
+            bell(source: first.terminal)
+            guard first.activity.report?.source == .bell else { mark("Bell status failed");return }
+            first.terminal.feed(text: "\u{1b}]133;D;1\u{7}")
+            guard first.activity.report == nil, first.activity.hint == nil,
+                  !first.activity.unread else { mark("Shell exit did not clear activity");return }
             await pause(550)
         } catch { mark("SFTP failed " + error.localizedDescription);return }
         terminal.send(txt: "echo kaku\r")

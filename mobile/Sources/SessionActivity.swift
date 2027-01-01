@@ -11,9 +11,6 @@ import UserNotifications
     var lastAlert = Date.distantPast
     var unread = false
     var inspection: Task<Void, Never>?
-    var commandStart: Int?
-    var lastFailure: String?
-    var exitCode: Int?
 
     func reset() {
         inspection?.cancel()
@@ -24,19 +21,16 @@ import UserNotifications
         lastChange = nil
         unread = false
         cwd = nil
-        commandStart = nil
-        lastFailure = nil
-        exitCode = nil
     }
 }
 
 extension TerminalView {
     // Read only the live screen. An old permission prompt in scrollback must
     // not look like a request for input when the user scrolls back to it.
-    func recentOutput(lines: Int = 30, since: Int? = nil, through: Int? = nil) -> String {
+    fileprivate func recentOutput() -> String {
         let grid = getTerminal()
-        let end = through ?? (grid.buffer.firstLiveRow + grid.rows - 1)
-        let start = max(since ?? grid.buffer.firstLiveRow, end - lines + 1)
+        let end = grid.buffer.firstLiveRow + grid.rows - 1
+        let start = max(grid.buffer.firstLiveRow, end - 29)
         guard start <= end else { return "" }
         var result = ""
         for row in start...end {
@@ -108,29 +102,13 @@ extension Workspace: UNUserNotificationCenterDelegate {
     }
 
     func shellMark(_ source: TerminalView, _ mark: String) {
-        guard let tab = sessions.first(where: { $0.terminal === source }), !source.getTerminal().isCurrentBufferAlternate else { return }
-        let grid = source.getTerminal()
-        let row = grid.buffer.firstLiveRow + grid.buffer.y
-        let fields = mark.components(separatedBy: ";")
-        let info = tab.activity
-        switch fields.first {
-        case "C":
-            info.commandStart = max(0, row - 1)
-            info.exitCode = nil
-            info.lastFailure = nil
-        case "D":
-            defer { info.commandStart = nil }
-            if let report = info.report, report.source == .screen || report.source == .bell {
-                reportActivity(source, ProgramStatus(state: .clear, source: report.source))
-            }
-            info.hint = nil
-            guard fields.count > 1, let status = Int(fields[1]), (0...255).contains(status) else { return }
-            info.exitCode = status
-            if status != 0, let start = info.commandStart {
-                info.lastFailure = source.recentOutput(lines: 60, since: start, through: row)
-            } else { info.lastFailure = nil }
-        default: break
+        guard mark == "D" || mark.hasPrefix("D;"),
+              !source.getTerminal().isCurrentBufferAlternate,
+              let tab = sessions.first(where: { $0.terminal === source }) else { return }
+        if let report = tab.activity.report, report.source == .screen || report.source == .bell {
+            reportActivity(source, ProgramStatus(state: .clear, source: report.source))
         }
+        tab.activity.hint = nil
     }
 
     func inspectLater(_ tab: RemoteTab) {

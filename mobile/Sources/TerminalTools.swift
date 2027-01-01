@@ -259,9 +259,6 @@ struct SelectionBar: View {
             Button("Copy", systemImage: "doc.on.doc") { app.terminal.copy(nil) }
             if let text = app.terminal.getSelection(), !text.isEmpty {
                 ShareLink(item: text) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel("Share selection")
-                Button("Explain", systemImage: "sparkles") {
-                    app.assistant(.explain, context: text, tab: app.active)
-                }.disabled((app.active?.assistant ?? app.localAssistant).generating)
                 if app.active != nil {
                     Button("Agent", systemImage: "text.bubble") { app.composeSelection() }
                 }

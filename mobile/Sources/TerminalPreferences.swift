@@ -122,11 +122,6 @@ struct SettingsPanel: View {
                     Toggle("Two-finger swipe to switch", isOn: $app.settings.swipe)
                     Toggle("Haptic feedback", isOn: $app.settings.haptics)
                 }.listRowBackground(app.theme.surface)
-                Section("Assistant") {
-                    NavigationLink { AssistantSettings(app: app) } label: {
-                        Label("Model & API key", systemImage: "sparkles")
-                    }
-                }.listRowBackground(app.theme.surface)
                 ActivityPreferences()
                 Section("Connections") {
                     NavigationLink { SSHPreferences() } label: { Label("SSH & tmux", systemImage: "key") }

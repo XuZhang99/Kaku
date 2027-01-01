@@ -1,13 +1,12 @@
 #!/bin/bash
-# Offline after Go dependencies are available. No simulator or API key required.
+# Offline after Go dependencies are available. No simulator required.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out="$(mktemp -d "$PWD/.smoke.XXXXXX")"
 trap 'rm -rf "$out"' EXIT
-for spec in LocalShell PaneTree ProgramStatus Assistant; do
+for spec in LocalShell PaneTree ProgramStatus; do
     case "$spec" in
         PaneTree) sources=(Sources/PaneTree.swift Tests/PaneTests.swift) ;;
-        Assistant) sources=(Sources/AssistantAPI.swift Sources/AssistantChat.swift Tests/OfflineModel.swift Tests/AssistantTests.swift) ;;
         *) sources=("Sources/$spec.swift" "Tests/${spec}Tests.swift") ;;
     esac
     xcrun swiftc -module-cache-path "$out/Modules" "${sources[@]}" -o "$out/$spec"
