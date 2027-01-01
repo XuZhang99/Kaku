@@ -69,8 +69,12 @@ import XCTest
     func testFocusedTap() {
         app.buttons["Mouse"].tap()
         point(0.3, 0.4).tap() // The first tap may focus the terminal.
+        _ = app.keyboards.firstMatch.waitForExistence(timeout: 2)
         _ = read()
         point(0.6, 0.4).tap()
+        // Single taps wait for the double and triple tap recognizers.
+        let received = app.buttons.matching(NSPredicate(format: "label == 'Read' AND value == 'Received'")).firstMatch
+        XCTAssertTrue(received.waitForExistence(timeout: 4))
         let trace = read()
         let click = #"^plain 0 ESC\[<0;(\d+;\d+)MESC\[<0;\1m$"#
         XCTAssertNotNil(trace.range(of: click, options: .regularExpression), trace)

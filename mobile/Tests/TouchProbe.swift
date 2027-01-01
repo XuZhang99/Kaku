@@ -14,7 +14,7 @@ struct UITestHome: View {
 
 private struct TouchProbe: View {
     @EnvironmentObject private var app: Workspace
-    @State private var recorder = TouchRecorder()
+    @StateObject private var recorder = TouchRecorder()
     @State private var result = "Ready"
 
     var body: some View {
@@ -47,6 +47,7 @@ private struct TouchProbe: View {
                     result = "\(selection) \(console.getTerminal().buffer.yDisp) " + text.replacingOccurrences(of: "\u{1b}", with: "ESC")
                     recorder.bytes.removeAll()
                 }
+                .accessibilityValue(recorder.bytes.isEmpty ? "Empty" : "Received")
             }
             Text(result).lineLimit(1).frame(height: 28).accessibilityIdentifier("trace")
             TerminalSurface(terminal: app.console)
@@ -59,8 +60,8 @@ private struct TouchProbe: View {
     }
 }
 
-private final class TouchRecorder: TerminalViewDelegate {
-    var bytes: [UInt8] = []
+private final class TouchRecorder: ObservableObject, TerminalViewDelegate {
+    @Published var bytes: [UInt8] = []
     func send(source: TerminalView, data: ArraySlice<UInt8>) { bytes.append(contentsOf: data) }
     func sizeChanged(source: TerminalView, newCols: Int, newRows: Int) {}
     func setTerminalTitle(source: TerminalView, title: String) {}
