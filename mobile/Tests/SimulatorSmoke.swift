@@ -69,7 +69,9 @@ extension Workspace {
             await pause(750)
             guard theme.name == "Tokyo Night", !appearance.followSystem, appearance.favorites.contains("Kaku Light"),
                   appearance.light == "Kaku Light", matchesTheme(console),
-                  settings.layout == .custom, settings.custom.first == "^R", settings.snippets.first?.text == "echo test",
+                  settings.layout == .custom, settings.custom.first == "^R", settings.snippets.isEmpty,
+                  snippets.count == 2, snippets.last?.text == "echo test", snippets.last?.pinned == true,
+                  snippets.first?.text == "if true; then\n\techo 测试\nfi", snippets.first?.pinned == false,
                   spaces.count == 1, spaces[0].members.count == 2, spaces[0].panes.ids.count == 2
             else { mark("Restored appearance failed " + theme.name); return }
             guard autoConnectTailscale, await waitFor(connectedToFixture), sessions.isEmpty else {
@@ -175,6 +177,12 @@ extension Workspace {
         }
         guard shortcut("=", from: receiver), settings.fontSize == normalSize + 1,
               shortcut("0", from: receiver), settings.fontSize == normalSize else { mark("Keyboard focus failed");return }
+        guard console.becomeFirstResponder() else { mark("Snippet keyboard setup failed"); return }
+        show(.snippets)
+        await pause(750)
+        guard !console.isFirstResponder else { mark("Snippet keyboard dismissal failed"); return }
+        sheet = nil
+        guard await waitFor({ self.console.isFirstResponder }) else { mark("Snippet keyboard restore failed"); return }
         console.feed(text: "\u{1b}[>31u")
         guard !console.getTerminal().keyboardEnhancementFlags.isEmpty,
               console.becomeFirstResponder(), shortcut("f", from: console), searching else {
@@ -210,6 +218,18 @@ extension Workspace {
         settings.layout = .custom
         settings.custom = ["^R"] + TerminalPreferences.KeyLayout.shell.keys
         settings.snippets = [.init(label: "Test", text: "echo test")]
+        loadSnippets()
+        let code = CodeSnippet(label: "Example", text: "if true; then\r\n\techo 测试\nfi", pinned: false)
+        do { try saveSnippet(code) }
+        catch { mark("Snippet save failed"); return }
+        guard settings.snippets.isEmpty, snippets.last?.label == "Test", snippets.first == code.normalized,
+              (try? insertSnippet(code)) == nil else { mark("Snippet migration or local paste failed"); return }
+        let localCode = CodeSnippet(label: "Local test", text: "echo snippet-typed")
+        guard (try? insertSnippet(localCode)) != nil,
+              screen(console).contains("echo snippet-typed"),
+              screen(console).components(separatedBy: "snippet-typed").count == 2
+        else { mark("Snippet was not inserted at the local prompt"); return }
+        terminal.send(data: [3])
         TerminalCommand.settings.perform(in: self)
         await shot("Settings")
         changeAppearance { $0.choose(Theme.named("Tokyo Night Day")) }
@@ -355,6 +375,13 @@ extension Workspace {
         terminal.send(txt: "echo kaku\r")
         guard await waitFor({ screen(first.terminal).contains("KAKU-SSH-OK") }) else { mark("Shell failed"); return }
         send(source: terminal, data: TerminalPreferences.bytes(for: "^D", applicationCursor: true)[...])
+        do {
+            guard (try? insertSnippet(code)) == nil, let shortcut = snippets.last else {
+                mark("Unbracketed snippet accepted"); return
+            }
+            control = true
+            try insertSnippet(shortcut)
+        } catch { mark("Shortcut insert failed"); return }
         first.draft = "检查测试\n第二行"
         guard !insert(first.draft, into: first),
               !insert("\u{1b}[201~\n", into: first),
@@ -370,6 +397,8 @@ extension Workspace {
         settings.spacing = 100
         settings.face = .jetBrains
         guard first.terminal.getTerminal().bracketedPasteMode else { mark("Font reset failed");return }
+        do { try insertSnippet(code) }
+        catch { mark("Bracketed snippet failed"); return }
         guard insert(first.draft, into: first), insert("/diff", into: first),
               await waitFor({ screen(first.terminal).contains("Draft received") }) else { mark("Agent input failed");return }
         mark("Agent input OK")

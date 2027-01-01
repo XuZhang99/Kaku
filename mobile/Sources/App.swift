@@ -74,13 +74,17 @@ struct TerminalHome: View {
         }
         .background(ShortcutReceiver(owner: app, enabled: scenePhase == .active && !app.searching && app.sheet == nil &&
                                       app.closing == nil && renaming == nil && app.serverError == nil))
-        .sheet(item: $app.sheet) { screen in
+        .sheet(item: $app.sheet, onDismiss: app.resumeSnippetKeyboard) { screen in
             switch screen {
             case .files(let tab, let path): FileBrowser(tab: tab, initialPath: path)
             case .preview(let tab, let item): FileEditor(tab: tab, item: item)
             case .upload(let context): UploadPanel(context: context)
             case .diff(let tab): GitDiff(tab: tab)
             case .activity: ActivityPanel()
+            case .snippets:
+                NavigationStack { SnippetLibrary(inserting: true) }
+                    .tint(app.theme.accent).preferredColorScheme(app.theme.scheme)
+            case .saveSelection(let text): SnippetEditor(CodeSnippet(text: text))
             case .spaces: WorkspacePanel()
             case .split(let axis): SplitPicker(axis: axis)
             case .project(let tab): ProjectPanel(tab: tab)
@@ -340,6 +344,8 @@ struct TerminalInputBar: View {
 
 struct KeyRow: View {
     @EnvironmentObject var app: Workspace
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @State private var failure: SnippetFailure?
     private var keys: [String] {
         app.settings.layout == .custom ? app.settings.custom : app.settings.layout.keys
     }
@@ -357,12 +363,16 @@ struct KeyRow: View {
                     _ = app.terminal.resignFirstResponder()
                     app.sheet = .agents(tab)
                 } label: {
-                    Label("Agent", systemImage: "text.bubble").font(.subheadline.weight(.medium))
+                    HStack(spacing: 5) {
+                        Image(systemName: "text.bubble")
+                        if sizeClass != .compact { Text("Agent") }
+                    }.font(.subheadline.weight(.medium))
                         .padding(.horizontal, 9).frame(height: 34).background(app.theme.accent.opacity(0.13), in: RoundedRectangle(cornerRadius: 8))
-                }
+                        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }.accessibilityLabel("Agent")
             }
             ScrollView(.horizontal) {
-                HStack(spacing: 6) {
+                LazyHStack(spacing: 6) {
                     ForEach(keys, id: \.self) { key in
                         Button {
                             app.terminal.stopMouseMomentum()
@@ -378,14 +388,22 @@ struct KeyRow: View {
                                 .frame(height: 44).contentShape(Rectangle())
                         }
                     }
-                    ForEach(app.settings.snippets) { snippet in
-                        Button { app.pasteSnippet(snippet.text) } label: {
-                            Text(snippet.label).font(.footnote.monospaced()).padding(.horizontal, 10)
+                    ForEach(app.snippets.filter(\.pinned)) { snippet in
+                        Button {
+                            do { try app.insertSnippet(snippet) }
+                            catch { failure = SnippetFailure(error, copy: snippet.text) }
+                        } label: {
+                            Text(snippet.label).font(.footnote.monospaced()).lineLimit(1).frame(maxWidth: 160).padding(.horizontal, 10)
                                 .frame(minHeight: 34).background(app.theme.selected, in: RoundedRectangle(cornerRadius: 8))
+                                .frame(height: 44).contentShape(Rectangle())
                         }
                     }
                 }
-            }.scrollIndicators(.hidden).fixedSize(horizontal: false, vertical: true)
+            }.scrollIndicators(.hidden).frame(height: 44)
+            Button { app.show(.snippets) } label: {
+                Image(systemName: TerminalCommand.snippets.symbol).frame(width: 44, height: 44)
+            }.accessibilityLabel("Code snippets")
+                .accessibilityIdentifier("terminal.snippets")
             if app.active != nil {
                 Button {
                     app.terminal.stopMouseMomentum()
@@ -398,5 +416,6 @@ struct KeyRow: View {
                 }.accessibilityLabel("Return")
             }
         }.padding(.horizontal, 6).padding(.vertical, 3).background(app.theme.surface)
+            .snippetAlert($failure)
     }
 }

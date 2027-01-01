@@ -5,6 +5,7 @@ enum TerminalCommand: String, CaseIterable, Identifiable {
     case search = "Find in terminal"
     case newSession = "New SSH session"
     case agents = "Agent tools"
+    case snippets = "Code snippets"
     case activity = "Agent activity"
     case diff = "Git diff"
     case files = "Remote files"
@@ -33,6 +34,7 @@ enum TerminalCommand: String, CaseIterable, Identifiable {
         case .search: return "magnifyingglass"
         case .newSession: return "plus"
         case .agents, .compose: return "text.bubble"
+        case .snippets: return "chevron.left.forwardslash.chevron.right"
         case .diff: return "arrow.left.arrow.right"
         case .activity: return "waveform"
         case .files: return "folder"
@@ -109,6 +111,7 @@ enum TerminalCommand: String, CaseIterable, Identifiable {
         case .search: app.beginSearch()
         case .newSession: app.show(.ssh(nil))
         case .agents: if let tab = app.active { app.show(.agents(tab)) }
+        case .snippets: app.show(.snippets)
         case .compose: app.composeSelection()
         case .network: app.show(.network)
         case .themes: app.show(.themes)

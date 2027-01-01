@@ -11,6 +11,7 @@ final class LocalShell {
     private let esc = "\u{1b}["
     private var suffix = ""
     private var lastCR = false
+    var remainingInputBytes: Int { max(0, 4096 - input.utf8.count - suffix.utf8.count) }
 
     init(root: URL) {
         self.root = root.standardizedFileURL.resolvingSymlinksInPath()
@@ -184,7 +185,7 @@ final class LocalShell {
                 }
                 out += prompt
             default:
-                if !CharacterSet.controlCharacters.contains(s), input.utf8.count + suffix.utf8.count < 4096 {
+                if !CharacterSet.controlCharacters.contains(s), s.utf8.count <= remainingInputBytes {
                     input.unicodeScalars.append(s)
                     if suffix.isEmpty { out.unicodeScalars.append(s) } else { redraw() }
                 }

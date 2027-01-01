@@ -24,6 +24,7 @@ struct TerminalSurface: UIViewRepresentable {
 final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
     enum Screen: Identifiable {
         case activity, diff(RemoteTab)
+        case snippets, saveSelection(String)
         case files(RemoteTab, String? = nil), preview(RemoteTab, TerminalReference), upload(UploadContext)
         case network, servers, themes, settings, palette, reference(TerminalReference), ssh(Peer?, Destination? = nil), agents(RemoteTab)
         case spaces, split(SplitAxis), splitSSH(SplitAxis, Peer?, Destination? = nil), authenticate(RemoteTab), project(RemoteTab)
@@ -34,6 +35,8 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
             case .upload(let context): return context.id.uuidString
             case .diff(let tab): return "diff-" + tab.id
             case .activity: return "activity"
+            case .snippets: return "snippets"
+            case .saveSelection: return "saveSelection"
             case .spaces: return "spaces"
             case .split(let axis): return axis.rawValue
             case .splitSSH(let axis, let peer, let saved):
@@ -84,6 +87,9 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
     @Published private(set) var active: RemoteTab?
     private let serverStore = ServerStore()
     @Published private(set) var saved = [Destination]()
+    private let snippetStore = SnippetStore()
+    @Published private(set) var snippets = [CodeSnippet]()
+    @Published private(set) var snippetLoadFailed = false
     @Published var control = false
     @Published var serverError: String?
     private var local = LocalShell(root: URL.documentsDirectory)
@@ -95,6 +101,7 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
     @Published private(set) var appearance: ThemePreferences
     private var systemScheme: ColorScheme
     weak var shortcutReceiver: ShortcutReceiver.Receiver?
+    weak var snippetKeyboardTarget: TerminalView?
     let console: TerminalView
     var terminal: TerminalView { active?.terminal ?? console }
     var usesTailnet: Bool { sessions.contains { $0.destination.peer != nil } }
@@ -111,6 +118,7 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
         console = current.terminal()
         super.init()
         updateServers { try serverStore.load() }
+        loadSnippets()
         StagedFile.cleanupOrphans()
         installNotifications()
         configure(console)
@@ -127,6 +135,36 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
         // Once per app launch. Foregrounding after a manual disconnect must
         // not restart the node, and enabling the preference never signs in.
         if autoConnectTailscale { startNode(automatic: true) }
+    }
+
+    func loadSnippets() {
+        do {
+            snippets = try snippetStore.load(migrating: settings.snippets)
+            if !settings.snippets.isEmpty { settings.snippets = [] }
+            snippetLoadFailed = false
+        } catch {
+            snippetLoadFailed = true
+        }
+    }
+
+    func saveSnippet(_ item: CodeSnippet) throws {
+        guard !snippetLoadFailed else { throw CocoaError(.fileReadUnknown) }
+        snippets = try snippetStore.save(item)
+    }
+
+    func deleteSnippet(_ item: CodeSnippet) throws {
+        snippets = try snippetStore.delete(item)
+    }
+
+    func insertSnippet(_ item: CodeSnippet) throws {
+        if let active, active.phase != .connected { throw CodeSnippet.Problem.disconnected }
+        let bytes = try item.input(bracketed: active?.terminal.getTerminal().bracketedPasteMode == true)
+        if active == nil && bytes.count > local.remainingInputBytes { throw CodeSnippet.Problem.localLimit }
+        terminal.stopMouseMomentum()
+        stopSearch()
+        if terminal.hasActiveSelection { terminal.clearSelection() }
+        control = false
+        send(source: terminal, data: bytes[...])
     }
 
     func changeAppearance(_ edit: (inout ThemePreferences) -> Void) {

@@ -29,12 +29,6 @@ struct TerminalPreferences: Codable, Equatable {
         }
     }
 
-    struct Snippet: Identifiable, Codable, Equatable {
-        var id = UUID().uuidString
-        var label: String
-        var text: String
-    }
-
     static var standardSize: Int { UIDevice.current.userInterfaceIdiom == .phone ? 13 : 15 }
     static let availableKeys = ["Esc","Ctrl","Tab","⇧Tab","^C","^B","^D","^L","^R","^Z","^A","^E","^U","^W",
                                 "↑","↓","←","→","Home","End","PgUp","PgDn","/","-","|","~","@",":","_","$",
@@ -51,7 +45,8 @@ struct TerminalPreferences: Codable, Equatable {
     var allowMouse = true
     var layout = KeyLayout.agents
     var custom = KeyLayout.shell.keys
-    var snippets: [Snippet] = []
+    // Read once when upgrading from text shortcuts. New code lives in SnippetStore.
+    var snippets: [CodeSnippet] = []
     var retries = 4
     var haptics = true
 
@@ -128,6 +123,9 @@ struct SettingsPanel: View {
                             Spacer()
                             Text(app.settings.layout.rawValue).foregroundStyle(.secondary)
                         }
+                    }
+                    NavigationLink { SnippetLibrary(inserting: false) } label: {
+                        Label("Code snippets", setting: .snippet)
                     }
                     Toggle(isOn: $app.settings.pinch) {
                         Label("Pinch to resize text", setting: .pinch)
@@ -220,8 +218,6 @@ private struct DisplayPreferences: View {
 
 private struct KeyPreferences: View {
     @EnvironmentObject var app: Workspace
-    @State private var keyLabel = ""
-    @State private var snippet = ""
     @State private var editMode = EditMode.inactive
 
     var body: some View {
@@ -255,23 +251,11 @@ private struct KeyPreferences: View {
                 }.listRowBackground(app.theme.surface)
             }
             Section {
-                ForEach(app.settings.snippets) { item in
-                    LabeledContent {
-                        Text(item.text)
-                    } label: { Label(item.label, setting: .snippet) }
-                    .lineLimit(2)
-                }.onDelete { app.settings.snippets.remove(atOffsets: $0) }
-                Label { TextField("Button label", text: $keyLabel) } icon: { SettingsIcon.label }
-                Label { TextField("Text to insert", text: $snippet) } icon: { SettingsIcon.text }
-                Button {
-                    app.settings.snippets.append(.init(label: keyLabel, text: snippet))
-                    keyLabel = ""
-                    snippet = ""
-                } label: { Label("Add snippet", setting: .add) }
-                .disabled(keyLabel.trimmingCharacters(in: .whitespaces).isEmpty || keyLabel.count > 16 ||
-                          AgentInput.encode(snippet, bracketed: false) == nil || snippet.count > 512)
-            } header: { Text("Text shortcuts") } footer: {
-                Text("These insert text without Return. They are saved in preferences, so keep secrets out of them.")
+                NavigationLink { SnippetLibrary(inserting: false) } label: {
+                    Label("Manage snippets", setting: .snippet)
+                }
+            } header: { Text("Code snippets") } footer: {
+                Text("Pinned snippets appear after the keys in every layout. Tap one to insert it at the cursor.")
             }.listRowBackground(app.theme.surface)
         }
         .environment(\.editMode, $editMode)

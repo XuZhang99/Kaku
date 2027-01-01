@@ -159,6 +159,7 @@ import XCTest
         word().press(forDuration: 0.9)
         XCTAssertTrue(app.buttons["Clear selection"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.buttons["Share selection"].exists)
+        XCTAssertTrue(app.buttons["Save as snippet"].isHittable)
         XCTAssertEqual(app.staticTexts["selection"].label, "sample")
         XCTAssertFalse(app.keyboards.firstMatch.exists)
         let menu = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Select All'")).firstMatch

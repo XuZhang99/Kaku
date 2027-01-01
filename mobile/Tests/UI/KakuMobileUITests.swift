@@ -149,6 +149,88 @@ import XCTest
         XCTAssertFalse(app.buttons["server.direct"].exists)
     }
 
+    func testCodeSnippets() {
+        func capture(_ name: String) {
+            let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            shot.name = name
+            shot.lifetime = .keepAlways
+            add(shot)
+        }
+        tap("terminal.snippets")
+        title("Code snippets")
+        tap("Add snippet")
+        title("New snippet")
+        XCTAssertFalse(app.buttons["Save"].isEnabled)
+        let name = app.textFields["Snippet name"]
+        name.tap()
+        name.typeText("Build project")
+        let code = app.textViews["snippet.code"]
+        let sample = "if make test; then\n  make build\nfi"
+        code.tap()
+        code.typeText(sample)
+        XCTAssertEqual(code.value as? String, sample)
+        XCTAssertFalse(app.buttons["Save and insert"].isEnabled)
+        capture("Snippets-editor")
+        tap("Save")
+        title("Code snippets")
+        XCTAssertTrue(app.buttons["Insert Build project"].waitForExistence(timeout: 4))
+        app.terminate()
+        app.launch()
+        tap("terminal.snippets")
+        title("Code snippets")
+        XCTAssertTrue(app.buttons["Insert Build project"].waitForExistence(timeout: 4))
+        capture("Snippets-library")
+        let search = app.searchFields.firstMatch
+        search.tap()
+        search.typeText("missing-code")
+        XCTAssertTrue(app.buttons["Insert Build project"].waitForNonExistence(timeout: 3))
+        search.buttons.firstMatch.tap()
+        // Clearing an iPad search field can also dismiss its keyboard.
+        search.tap()
+        search.typeText("make test")
+        tap("Insert Build project")
+        XCTAssertTrue(app.alerts["Could not insert snippet"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["Copy code"].exists)
+        tap("Cancel")
+        tap("Options for Build project")
+        tap("Edit")
+        title("Edit snippet")
+        XCTAssertEqual(code.value as? String, sample)
+        name.tap()
+        name.typeText(" v2")
+        tap("Save")
+        title("Code snippets")
+        tap("Options for Build project v2")
+        tap("Unpin")
+        tap("Options for Build project v2")
+        XCTAssertTrue(app.buttons["Pin to shortcut bar"].waitForExistence(timeout: 3))
+        tap("Delete")
+        tap("Delete Build project v2")
+        XCTAssertTrue(app.buttons["Insert Build project v2"].waitForNonExistence(timeout: 3))
+
+        tap("Add snippet")
+        title("New snippet")
+        name.tap()
+        name.typeText("Check status")
+        code.tap()
+        code.typeText("git status")
+        XCTAssertTrue(app.buttons["Save and insert"].isEnabled)
+        if !app.buttons["Save and insert"].isHittable { app.swipeUp() }
+        tap("Save and insert")
+        XCTAssertTrue(app.navigationBars["Code snippets"].waitForNonExistence(timeout: 3))
+        XCTAssertTrue(app.navigationBars["New snippet"].waitForNonExistence(timeout: 3))
+        tap("^C")
+        tap("terminal.snippets")
+        tap("Insert Check status")
+        XCTAssertTrue(app.navigationBars["Code snippets"].waitForNonExistence(timeout: 3))
+        tap("^C")
+        tap("terminal.snippets")
+        tap("Options for Check status")
+        tap("Delete")
+        tap("Delete Check status")
+        tap("Done")
+    }
+
     func testSettingsRows() {
         let interrupt = app.buttons["^C"].firstMatch
         let eof = app.buttons["^D"].firstMatch
@@ -183,10 +265,13 @@ import XCTest
         XCTAssertTrue(shortcuts.waitForExistence(timeout: 5))
         shortcuts.tap()
         title("Shortcut bar")
-        XCTAssertTrue(app.textFields["Button label"].waitForExistence(timeout: 4))
-        XCTAssertTrue(app.textFields["Text to insert"].exists)
-        XCTAssertFalse(app.buttons["Add snippet"].isEnabled)
+        XCTAssertTrue(app.buttons["Manage snippets"].waitForExistence(timeout: 4))
         save("Preferences-keyboard")
+        tap("Manage snippets")
+        title("Code snippets")
+        XCTAssertTrue(app.buttons["Add snippet"].exists)
+        app.navigationBars["Code snippets"].buttons.firstMatch.tap()
+        title("Shortcut bar")
         app.navigationBars["Shortcut bar"].buttons.firstMatch.tap()
         title("Settings")
         let ssh = app.buttons["SSH & tmux"].firstMatch

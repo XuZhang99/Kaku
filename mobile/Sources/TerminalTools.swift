@@ -161,8 +161,16 @@ extension Workspace {
     }
 
     func show(_ panel: Screen) {
+        if case .snippets = panel { snippetKeyboardTarget = terminal.isFirstResponder ? terminal : nil }
         _ = terminal.resignFirstResponder()
         sheet = panel
+    }
+
+    func resumeSnippetKeyboard() {
+        defer { snippetKeyboardTarget = nil }
+        guard let target = snippetKeyboardTarget, target === terminal, sheet == nil,
+              !searching, foreground, target.window != nil else { return }
+        _ = target.becomeFirstResponder()
     }
 
     func beginSearch() {
@@ -175,15 +183,6 @@ extension Workspace {
     func stopSearch() {
         if searching { terminal.clearSearch() }
         searching = false
-    }
-
-    func pasteSnippet(_ text: String) {
-        guard let bytes = AgentInput.encode(text, bracketed: false) else { return }
-        if let active { insert(text, into: active) }
-        else {
-            control = false
-            send(source: console, data: bytes[...])
-        }
     }
 
     func composeSelection() {
@@ -264,6 +263,9 @@ struct SelectionBar: View {
             Button("Copy", systemImage: "doc.on.doc") { app.terminal.copy(nil) }
             if let text = app.terminal.getSelection(), !text.isEmpty {
                 ShareLink(item: text) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel("Share selection")
+                Button { app.show(.saveSelection(text)) } label: {
+                    Image(systemName: "chevron.left.forwardslash.chevron.right").frame(minWidth: 32, minHeight: 44)
+                }.accessibilityLabel("Save as snippet")
                 if app.active != nil {
                     Button("Agent", systemImage: "text.bubble") { app.composeSelection() }
                 }

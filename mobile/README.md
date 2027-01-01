@@ -30,7 +30,20 @@ Use **⌘** in the header or **⇧⌘P** for a searchable list of actions and se
 - Swipe vertically with one finger to scroll. When Codex or another terminal app requests mouse input, Kaku sends wheel events at the starting point of the swipe. A fast flick coasts briefly. Touch the terminal to stop it, or enable Reduce Motion to disable that extra movement. Drag horizontally to begin a mouse drag.
 - Hold a word for half a second to select it locally, even inside Codex. Keep holding and drag to extend the selection, or lift your finger and move either handle. Use **Copy**, **Share** or **Clear** in the shortcut bar. Swipe away from the handles to resume scrolling in Codex. Hold blank space for **Paste**.
 - Tap a web address or a labeled terminal hyperlink to inspect the destination. Web links open on your iPhone or iPad even when the remote app uses mouse reporting. Other clicks still reach the app. File references include line and column information when present. You can copy or share selected terminal output, or add it to a remote session's Agent draft.
-- In **Settings → Shortcut bar**, choose Shell, Vim, tmux or Agents. Customize a preset to reorder keys, add control sequences or create single-line text shortcuts. Snippets are stored locally in preferences. Avoid secrets.
+- In **Settings → Shortcut bar**, choose Shell, Vim, tmux or Agents. Customize a preset to reorder keys or add control sequences.
+
+## Code snippets
+
+Tap **</>** on the terminal bar to open **Code snippets**. Search by name or code. Tap a row to insert its contents at the cursor in the session named above the list. Kaku leaves Return to you.
+
+- Tap **+** to name a snippet and type or paste code. Choose **Save** to keep it for later or **Save and insert** to use it immediately. The editor preserves indentation and literal punctuation. Its keyboard bar includes Tab and quotes.
+- Enable **Pin to shortcut bar** for one-tap insertion. Scroll horizontally past the keys to reach pinned snippets. Existing single-line shortcuts move here automatically.
+- Long-press terminal text, adjust the handles and tap **</>** to save the selection as a snippet.
+- Use **…** on a row to edit, pin, copy or delete it. You can also manage snippets in **Settings → Code snippets**.
+
+Snippets can contain up to 32 KB of UTF-8 text. Kaku normalizes line endings to LF. Multiple lines and tabs require bracketed paste in the remote application. Otherwise Kaku offers **Copy code** so a newline cannot submit a command unexpectedly. The Local console accepts a single line up to 4 KB including existing input.
+
+Snippets are stored in the app's Application Support folder and survive a terminal settings reset. Keep passwords, private keys and tokens out of snippets.
 
 ## Connect and authenticate
 
@@ -129,7 +142,9 @@ Tests/ui.sh "$UDID"
 Tests/simulator.sh "$UDID"
 ```
 
-The host script runs the Swift checks for the local console, pane layouts, agent reports and saved servers. It covers existing tmux bookmarks, stable identities, duplicates, changed host keys, deletion and unreadable files. It also verifies Go modules, runs vet and enables the race detector for the network tests. The UI script runs XCUITest on an isolated app identifier. It exercises real controls, including search, external keyboard shortcuts, the SSH form, saved server search and sign-in, split picker, Tailscale navigation, the launch preference, alternate app icons and themes. It also checks Settings controls and captures the font, shortcut and SSH pages. A test-only terminal captures the bytes sent by real swipes with Codex mouse modes enabled and checks native scrollback, dragging and text selection. Both simulator scripts remove their test apps afterwards. Run the scripts sequentially and use one device at a time for hardware keyboard tests.
+The host script runs Swift checks for the local console, pane layouts, agent reports, saved servers, snippet migration and paste safety, and wheel momentum at 30, 60 and 120 Hz. It also verifies Go modules, runs vet and enables the race detector for the network tests.
+
+The UI script runs XCUITest on an isolated app identifier. It exercises search, external keyboard shortcuts, the SSH form, saved servers, split picker, Tailscale, alternate app icons, themes and Settings. It creates, saves, searches, edits, inserts and deletes snippets. A test-only terminal captures bytes from real gestures with Codex mouse modes enabled and checks flicks, native scrollback during output, dragging and text selection. Both simulator scripts remove their test apps afterwards. Run the scripts sequentially and use one device at a time for hardware keyboard tests.
 
 The simulator harness builds a throwaway bundle, uses local Tailscale control, DERP and STUN servers, and generates a disposable encrypted SSH key. It verifies automatic Tailscale reconnection with the switch on, manual connection with it off, foregrounding after a disconnect, light and dark appearance changes, live updates across simultaneous tabs, persisted preferences after relaunch, Keychain operations, simultaneous tailnet and direct connections, shortcut bytes, Chinese multiline paste, session isolation, TCP loss, unchanged tmux pane PID on recovery and a new login through a persisted bookmark. The tmux fixture uses a dedicated socket and a fixed sleep process. Neither fixture executes commands received over SSH. The tests use an isolated tailnet.
 
