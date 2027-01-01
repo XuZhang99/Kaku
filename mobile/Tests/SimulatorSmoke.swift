@@ -195,6 +195,9 @@ extension Workspace {
         find.query = "["
         find.search(in: console, restart: true)
         guard find.message == "Invalid regex",
+              TerminalPreferences().layout.keys.starts(with: ["Esc", "^C", "^D"]),
+              TerminalPreferences.KeyLayout.shell.keys.contains("^D"),
+              TerminalPreferences.bytes(for: "^D", applicationCursor: false) == [4],
               TerminalPreferences.bytes(for: "^B", applicationCursor: false) == [2],
               TerminalPreferences.bytes(for: "↑", applicationCursor: true) == [27,79,65],
               TerminalPreferences.bytes(for: "⇧Tab", applicationCursor: false) == [27,91,90],
@@ -351,6 +354,7 @@ extension Workspace {
         } catch { mark("SFTP failed " + error.localizedDescription);return }
         terminal.send(txt: "echo kaku\r")
         guard await waitFor({ screen(first.terminal).contains("KAKU-SSH-OK") }) else { mark("Shell failed"); return }
+        send(source: terminal, data: TerminalPreferences.bytes(for: "^D", applicationCursor: true)[...])
         first.draft = "检查测试\n第二行"
         guard !insert(first.draft, into: first),
               !insert("\u{1b}[201~\n", into: first),

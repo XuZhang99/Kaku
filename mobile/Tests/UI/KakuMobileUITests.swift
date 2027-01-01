@@ -150,6 +150,11 @@ import XCTest
     }
 
     func testSettingsRows() {
+        let interrupt = app.buttons["^C"].firstMatch
+        let eof = app.buttons["^D"].firstMatch
+        XCTAssertTrue(eof.waitForExistence(timeout: 4))
+        XCTAssertTrue(eof.isHittable)
+        XCTAssertGreaterThan(eof.frame.minX, interrupt.frame.maxX)
         func save(_ name: String) {
             let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
             attachment.name = name

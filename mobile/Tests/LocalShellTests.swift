@@ -23,6 +23,7 @@ enum LocalShellTests {
         precondition(send("\u{1b}[A\r").contains("消试"))
         precondition(send("echo cancel\u{3}pwd\r").contains("\r\n~\r\n"))
         precondition(send("echo ac\u{1b}[Db\r").contains("\r\nabc\r\n"))
+        precondition(send("echo a字c\u{1b}[D\u{1b}[D\u{4}\r").contains("\r\nac\r\n"))
         precondition(send("echo 字\u{1b}[D汉\u{1b}[C!\r").contains("\r\n汉字!\r\n"))
         print("PASS: file commands, Unicode, history, cancellation, workspace boundaries")
     }

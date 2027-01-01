@@ -91,7 +91,7 @@ func serveChannel(ch ssh.Channel, requests <-chan *ssh.Request, files sftp.Handl
 					return
 				}
 				fmt.Fprint(ch, "echo kaku\r\n\x1b[35mKAKU-SSH-OK\x1b[0m\r\n$ ")
-				if !expect("codex resume") || !expect("claude --continue") {
+				if !expect("\x04") || !expect("codex resume") || !expect("claude --continue") {
 					return
 				}
 				fmt.Fprint(ch, "\r\nCLI shortcuts received\r\n\x1b[?2004h")

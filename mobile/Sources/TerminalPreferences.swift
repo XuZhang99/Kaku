@@ -20,10 +20,10 @@ struct TerminalPreferences: Codable, Equatable {
         case shell = "Shell", vim = "Vim", tmux = "tmux", agents = "Agents", custom = "Custom"
         var keys: [String] {
             switch self {
-            case .shell: return ["Esc", "Tab", "Ctrl", "^C", "↑", "↓", "←", "→", "/", "-", "|", "~"]
+            case .shell: return ["Esc", "Tab", "Ctrl", "^C", "^D", "↑", "↓", "←", "→", "/", "-", "|", "~"]
             case .vim: return ["Esc", ":", "/", "Ctrl", "^R", "←", "↓", "↑", "→", "Tab", "$", "^", "%"]
             case .tmux: return ["^B", "Esc", "[", "]", "%", "\"", "c", "n", "p", "z", "↑", "↓", "←", "→", "Ctrl"]
-            case .agents: return ["Esc", "^C", "↑", "↓", "⇧Tab", "Tab", "Ctrl", "/", "@", "←", "→", "-", "|", "~"]
+            case .agents: return ["Esc", "^C", "^D", "↑", "↓", "⇧Tab", "Tab", "Ctrl", "/", "@", "←", "→", "-", "|", "~"]
             case .custom: return []
             }
         }

@@ -155,6 +155,8 @@ final class LocalShell {
             switch s.value {
             case 27: sequence = "\u{1b}"
             case 3: input = ""; suffix = ""; position = history.count; out += "^C\r\n" + prompt
+            case 4:
+                if !suffix.isEmpty { suffix.removeFirst(); redraw() }
             case 1: suffix = input + suffix; input = ""; redraw()
             case 5: input += suffix; suffix = ""; redraw()
             case 12: out += "\(esc)2J\(esc)H"; redraw()
