@@ -8,7 +8,10 @@ extension Workspace {
         let env = ProcessInfo.processInfo.environment
         guard let url = env["TS_CONTROL_URL"], url.hasPrefix("http://127.0.0.1:"),
               let address = env["FIXTURE_IP"], let fingerprint = env["FIXTURE_KEY"],
-              let port = Int(env["MUX_PORT"] ?? ""), let muxPin = env["MUX_KEY"] else { return }
+              let port = Int(env["MUX_PORT"] ?? ""), let muxPin = env["MUX_KEY"],
+              let passwordPort = Int(env["PASSWORD_PORT"] ?? ""), let passwordPin = env["PASSWORD_PIN"] else { return }
+        let store = ServerStore()
+        let direct = Destination(host: "127.0.0.1", port: passwordPort, user: "tester", peer: nil, tmux: "")
         func mark(_ s: String) {
             try? s.write(to: URL.documentsDirectory.appendingPathComponent("result.txt"), atomically: true, encoding: .utf8)
         }
@@ -40,7 +43,7 @@ extension Workspace {
         }
         if env["CHECK_AUTO_CONNECT"] == "off" {
             await pause(900)
-            guard !autoConnectTailscale, status == "Off", login == nil, peers.isEmpty else {
+            guard !autoConnectTailscale, status == "Off", login == nil, peers.isEmpty, saved.isEmpty else {
                 mark("Disabled auto-connect failed " + status); return
             }
             startNode()
@@ -72,6 +75,24 @@ extension Workspace {
             guard autoConnectTailscale, await waitFor(connectedToFixture), sessions.isEmpty else {
                 mark("Saved Tailscale login failed " + status); return
             }
+            guard saved.count == 3, let host = saved.first(where: { $0.sameTarget(as: direct) }),
+                  let tail = saved.first(where: { $0.peer?.ip == address }), host.pin.hasSuffix(passwordPin),
+                  tail.pin.hasSuffix(fingerprint), saved.contains(where: { $0.tmux == "project" && $0.pin.hasSuffix(muxPin) })
+            else { mark("Saved server reload failed"); return }
+            // Retyping a saved host and picking a Tailscale row must both check
+            // the saved pin before auth, without another verification prompt.
+            connect(direct, password: "test-only")
+            guard let shell = active, shell.destination.pin == host.pin, await waitFor({ shell.phase == .connected }),
+                  saved.count == 3, saved.first?.id == host.id else { mark("Saved direct sign-in failed"); return }
+            close(shell)
+            connect(tail)
+            guard let remote = active, await waitFor({ remote.phase == .connected }),
+                  saved.count == 3, saved.first?.id == tail.id else { mark("Saved tailnet sign-in failed"); return }
+            forget(tail)
+            guard saved.count == 2, remote.phase == .connected else { mark("Forget open server failed"); return }
+            close(remote)
+            for server in saved { forget(server) }
+            guard saved.isEmpty, (try? store.load())?.isEmpty == true else { mark("Forget all servers failed"); return }
             autoConnectTailscale = false
             await pause(650)
             guard connectedToFixture() else { mark("Switch interrupted the connection"); return }
@@ -175,6 +196,18 @@ extension Workspace {
         await shot("Palette")
         sheet = nil
         await pause(600)
+        for (password, remember) in [("invalid", true), ("test-only", false), ("test-only", true)] {
+            connect(direct, password: password, remember: remember)
+            guard let tab = active, await waitFor({ tab.phase == .verify }), tab.fingerprint.hasSuffix(passwordPin),
+                  saved.isEmpty else { mark("Premature server save failed"); return }
+            verify(tab, allow: true)
+            let valid = password == "test-only"
+            guard await waitFor({ tab.phase == (valid ? .connected : .closed) }),
+                  saved.count == (valid && remember ? 1 : 0), (try? store.load()) == saved
+            else { mark("Save after direct login failed"); return }
+            close(tab)
+        }
+        mark("SSH password sign-in, opt-out and rejected login OK")
         sheet = .network
         startNode()
         guard await waitFor({ self.peers.contains { $0.ip == address } }),
@@ -189,6 +222,8 @@ extension Workspace {
         guard await waitFor({ first.phase == .connected && screen(first.terminal).contains("Remote terminal ready") }) else {
             mark("SSH failed " + first.message);return
         }
+        guard saved.count == 2, saved.first?.peer?.ip == address, saved.first?.pin.hasSuffix(fingerprint) == true,
+              saved.last?.sameTarget(as: direct) == true else { mark("Tailnet persistence failed"); return }
         do {
             try await checkSFTP(first)
             mark("SFTP OK")
@@ -281,7 +316,7 @@ extension Workspace {
             defer { try? KeyStore.delete(name) }
             guard KeyStore.names().contains(name), try KeyStore.fetch(name) == identity else { mark("Keychain failed");return }
             connect(Destination(host: "127.0.0.1", port: port, user: "tester", peer: nil, tmux: "project"),
-                    key: try KeyStore.fetch(name), passphrase: "disposable-fixture-only", remember: true)
+                    key: try KeyStore.fetch(name), passphrase: "disposable-fixture-only", keyAlias: name)
         } catch { mark("Key import failed " + error.localizedDescription);return }
         guard !KeyStore.names().contains(name), let second = active, second !== first, sessions.count == 2,
               await waitFor({ second.phase == .verify || second.phase == .closed }),
@@ -290,9 +325,14 @@ extension Workspace {
         guard await waitFor({ screen(second.terminal).contains("START-PID-") }),
               let line = screen(second.terminal).components(separatedBy: "\n").first(where: { $0.contains("START-PID-") }),
               let pid = Int(line.components(separatedBy: "START-PID-").last?.trimmingCharacters(in: .whitespaces) ?? ""),
-              let destination = Destination.load().first, destination.pin.hasSuffix(muxPin) else {
+              saved.count == 3, let destination = (try? store.load())?.first, destination.pin.hasSuffix(muxPin),
+              destination.keySource == .keychain(name) else {
             mark("tmux startup failed " + second.message + " " + String(screen(second.terminal).prefix(180)));return
         }
+        guard let metadata = try? String(contentsOf: store.file, encoding: .utf8),
+              !metadata.contains("test-only"), !metadata.contains("disposable-fixture-only"),
+              !metadata.contains("PRIVATE KEY"), !metadata.contains(identity.base64EncodedString()),
+              !metadata.contains("START-PID") else { mark("Saved server privacy failed"); return }
         mark("Keychain and tmux OK")
         let before = second.attempt
         terminal.send(txt: "DROP")
@@ -415,8 +455,14 @@ extension Workspace {
         }
         for tab in sessions { close(tab) }
         guard panes == .leaf(PaneTree.localID), sessions.isEmpty else { mark("Pane cleanup failed");return }
-        forget(destination)
-        guard Destination.load().isEmpty else { mark("Forget failed"); return }
+        guard saved.count == 3, saved.first?.id == destination.id, saved.first?.keySource == .imported,
+              (try? store.load()) == saved else { mark("Duplicate server failed"); return }
+        sheet = .ssh(nil)
+        await shot("NewSession")
+        sheet = .servers
+        await shot("SavedServers")
+        sheet = nil
+        await pause(400)
         mark("PASS")
     }
 }

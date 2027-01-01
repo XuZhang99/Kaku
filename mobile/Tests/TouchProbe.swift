@@ -2,6 +2,24 @@
 import SwiftUI
 import SwiftTerm
 
+// Seed only the isolated UI-test app. Relaunch without the argument to
+// verify that the rows come from disk, including a missing Keychain item.
+func uiTestWorkspace() -> Workspace {
+    if ProcessInfo.processInfo.arguments.contains("--server-list") {
+        let store = ServerStore()
+        let peer = Peer(name: "build-mac", ip: "100.64.0.12", online: true)
+        let entries = [
+            Destination(id: "tailnet", host: peer.ip, port: 22, user: "ops", peer: peer, tmux: "", pin: "test-tail"),
+            Destination(id: "tmux", host: "ci.example", port: 22, user: "dev", peer: nil, tmux: "project",
+                        pin: "test-mux", keySource: .keychain("missing-test-key")),
+            Destination(id: "direct", host: "dev.example", port: 2222, user: "developer", peer: nil,
+                        tmux: "", pin: "test-direct")
+        ]
+        for server in entries { _ = try! store.record(server) }
+    }
+    return Workspace()
+}
+
 struct UITestHome: View {
     var body: some View {
         if ProcessInfo.processInfo.arguments.contains("--touch-probe") {

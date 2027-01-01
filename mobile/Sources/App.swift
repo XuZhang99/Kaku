@@ -53,7 +53,7 @@ struct TerminalHome: View {
             }.background(app.theme.base.ignoresSafeArea())
         }
         .background(ShortcutReceiver(owner: app, enabled: scenePhase == .active && !app.searching && app.sheet == nil &&
-                                      app.closing == nil && renaming == nil && !app.bookmarkError))
+                                      app.closing == nil && renaming == nil && app.serverError == nil))
         .sheet(item: $app.sheet) { screen in
             switch screen {
             case .files(let tab, let path): FileBrowser(tab: tab, initialPath: path)
@@ -64,20 +64,31 @@ struct TerminalHome: View {
             case .spaces: WorkspacePanel()
             case .split(let axis): SplitPicker(axis: axis)
             case .project(let tab): ProjectPanel(tab: tab)
-            case .authenticate(let tab): SSHForm(peer: tab.destination.peer, previous: tab.destination, login: tab)
-            case .splitSSH(let axis, let peer, let saved): SSHForm(peer: peer, previous: saved, splitAxis: axis)
+            // Changing targets in an already presented sheet must recreate
+            // the form, including its private key, password and passphrase.
+            case .authenticate(let tab):
+                SSHForm(peer: tab.destination.peer, previous: tab.destination, login: tab).id(screen.id)
+            case .splitSSH(let axis, let peer, let saved):
+                SSHForm(peer: peer, previous: saved, splitAxis: axis).id(screen.id)
             case .network: NetworkPanel()
+            case .servers:
+                NavigationStack {
+                    ServerList().toolbar { Button("Done") { app.sheet = nil } }
+                }
             case .themes: ThemePanel()
             case .palette: CommandPalette()
             case .settings: SettingsPanel()
             case .reference(let item): ReferencePanel(item: item)
-            case .ssh(let peer, let destination): SSHForm(peer: peer, previous: destination)
+            case .ssh(let peer, let destination):
+                SSHForm(peer: peer, previous: destination).id(screen.id)
             case .agents(let tab): AgentPanel(tab: tab)
             }
         }
-        .alert("Could not update saved sessions", isPresented: $app.bookmarkError) {
+        .alert("Could not update saved servers", isPresented: Binding(
+            get: { app.serverError != nil }, set: { if !$0 { app.serverError = nil } }
+        )) {
             Button("OK") {}
-        } message: { Text("Check available storage and try again while the device is unlocked.") }
+        } message: { Text(app.serverError ?? "") }
         .alert("Rename session", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }),
                presenting: renaming) { tab in
             TextField("Session label", text: $newName)
@@ -105,7 +116,7 @@ struct TerminalHome: View {
                 HStack {
                     Button("Cancel", role: .cancel) { app.verify(tab, allow: false) }
                     Spacer()
-                    Button("Trust this session") { app.verify(tab, allow: true) }.buttonStyle(.borderedProminent).foregroundStyle(app.theme.onAccent)
+                    Button(tab.remember ? "Trust & remember" : "Trust this session") { app.verify(tab, allow: true) }.buttonStyle(.borderedProminent).foregroundStyle(app.theme.onAccent)
                 }
             } else if tab.phase == .closed || tab.phase == .waiting || tab.phase == .locked {
                 Text(tab.message).font(.subheadline)
@@ -150,6 +161,9 @@ struct TerminalHome: View {
                             Text(tab.destination.label + " · " + tab.phase.rawValue)
                         }
                     }
+                }
+                if !app.saved.isEmpty {
+                    Button("Saved servers", systemImage: "server.rack") { app.show(.servers) }
                 }
                 Section("Layout") {
                     Button("Workspaces", systemImage: "square.grid.2x2") { app.show(.spaces) }
@@ -223,6 +237,10 @@ struct TerminalHome: View {
                         .contextMenu { actions(tab) }
                 }
                 row("New SSH", icon: "plus") { app.show(.ssh(nil)) }
+                if !app.saved.isEmpty {
+                    row("Saved servers", icon: "server.rack") { app.show(.servers) }
+                        .accessibilityIdentifier("sidebar.servers")
+                }
                 Divider().padding(.vertical, 4)
                 row("Agent activity", icon: "waveform", subtitle: app.flagged.isEmpty ? nil : "\(app.flagged.count) need attention") { app.show(.activity) }
                 if let tab = app.active, tab.phase == .connected {

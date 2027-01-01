@@ -176,7 +176,8 @@ func TestTailnet(t *testing.T) {
 		if err := os.WriteFile(file+".key", identity, 0600); err != nil {
 			t.Fatal(err)
 		}
-		fixture := fmt.Sprintf("%s\n%s\n%s\n%d\n%s\n", url, host, ssh.FingerprintSHA256(signer.PublicKey()), port, muxPin)
+		passwordPort, passwordPin := newPasswordFixture(t, nil)
+		fixture := fmt.Sprintf("%s\n%s\n%s\n%d\n%s\n%d\n%s\n", url, host, pin, port, muxPin, passwordPort, passwordPin)
 		if err := os.WriteFile(file, []byte(fixture), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -343,12 +344,13 @@ func stopAndWait(t *testing.T) {
 	}
 }
 
-func TestDirectPassword(t *testing.T) {
+func newPasswordFixture(t *testing.T, received chan<- struct{}) (int, string) {
+	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
+	t.Cleanup(func() { ln.Close() })
 	_, key, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -357,12 +359,13 @@ func TestDirectPassword(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	received := make(chan struct{}, 2)
 	cfg := &ssh.ServerConfig{PasswordCallback: func(m ssh.ConnMetadata, b []byte) (*ssh.Permissions, error) {
 		if m.User() != "tester" || string(b) != "test-only" {
 			return nil, fmt.Errorf("bad test credentials")
 		}
-		received <- struct{}{}
+		if received != nil {
+			received <- struct{}{}
+		}
 		return nil, nil
 	}}
 	cfg.AddHostKey(signer)
@@ -375,9 +378,15 @@ func TestDirectPassword(t *testing.T) {
 			go serveFixture(c, cfg)
 		}
 	}()
+	return ln.Addr().(*net.TCPAddr).Port, ssh.FingerprintSHA256(signer.PublicKey())
+}
+
+func TestDirectPassword(t *testing.T) {
+	received := make(chan struct{}, 2)
+	port, pin := newPasswordFixture(t, received)
 	for _, allow := range []bool{false, true} {
 		id := fmt.Sprint("direct-", allow)
-		handle(request{Action: "open", ID: id, User: "tester", Password: "test-only", Host: "127.0.0.1", Port: ln.Addr().(*net.TCPAddr).Port, Rows: 24, Cols: 80})
+		handle(request{Action: "open", ID: id, User: "tester", Password: "test-only", Host: "127.0.0.1", Port: port, Rows: 24, Cols: 80})
 		timeout := time.After(10 * time.Second)
 		ready := false
 		done := false
@@ -391,7 +400,7 @@ func TestDirectPassword(t *testing.T) {
 				}
 				switch e.Type {
 				case "fingerprint":
-					if !strings.HasSuffix(e.Value, ssh.FingerprintSHA256(signer.PublicKey())) {
+					if !strings.HasSuffix(e.Value, pin) {
 						t.Fatal("unexpected key")
 					}
 					handle(request{Action: "verify", ID: id, Allow: allow})

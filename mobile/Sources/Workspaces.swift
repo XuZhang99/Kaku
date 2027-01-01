@@ -45,10 +45,7 @@ struct SavedSpace: Codable, Identifiable {
         return !name.isEmpty && panes.valid && panes.ids.contains(focus) && members.count == ids.count &&
             panes.ids.allSatisfy { $0 == PaneTree.localID || ids.contains($0) } &&
             members.allSatisfy { member in
-                let d = member.destination
-                return UUID(uuidString: member.id) != nil && !d.pin.isEmpty && !d.host.isEmpty &&
-                    (1...65535).contains(d.port) && (d.peer == nil || d.peer?.ip == d.host) &&
-                    (d.tmux.isEmpty || Destination.valid(d.tmux)) && member.project.valid
+                UUID(uuidString: member.id) != nil && member.destination.isVerified && member.project.valid
             }
     }
 
@@ -99,7 +96,7 @@ extension Workspace {
             tab.agent = member.agent
             tab.project = member.project
             if match == nil {
-                tab.keyAlias = member.keyAlias
+                if let name = member.keyAlias { tab.destination.keySource = .keychain(name) }
                 tab.quickLogin = member.quickLogin
                 tab.phase = .locked
                 tab.message = "Sign in to restore " + d.label

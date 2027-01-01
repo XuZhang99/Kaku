@@ -265,17 +265,19 @@ private struct SSHPreferences: View {
                 }
                 if let error { Text(error).foregroundStyle(app.theme.caution) }
             }.listRowBackground(app.theme.surface)
-            Section("Saved tmux hosts") {
-                if app.saved.isEmpty { Text("No saved destinations").foregroundStyle(.secondary) }
+            Section {
+                if app.saved.isEmpty { Text("No saved servers").foregroundStyle(.secondary) }
                 ForEach(app.saved) { item in
-                    VStack(alignment: .leading) {
-                        Text(item.label + " · " + item.tmux)
+                    VStack(alignment: .leading, spacing: 8) {
+                        ServerLabel(server: item)
                         Text(item.pin).font(.caption.monospaced()).textSelection(.enabled)
                     }
-                }.onDelete { indices in
-                    let list = app.saved
-                    for index in indices { app.forget(list[index]) }
+                    .swipeActions(allowsFullSwipe: false) {
+                        Button("Forget", role: .destructive) { app.forget(item) }
+                    }
                 }
+            } header: { Text("Saved servers") } footer: {
+                Text("Swipe left to forget a server and its fingerprint. Open sessions, workspaces and Keychain items are kept.")
             }.listRowBackground(app.theme.surface)
         }
         .confirmationDialog("Delete this key from Keychain?", isPresented: Binding(get: { remove != nil }, set: { if !$0 { remove = nil } }), titleVisibility: .visible, presenting: remove) { name in

@@ -2,14 +2,6 @@ import SwiftUI
 import SwiftTerm
 import KakuNet
 
-struct Peer: Codable, Identifiable, Equatable {
-    let name: String
-    let ip: String
-    let online: Bool
-    var id: String { ip }
-    enum CodingKeys: String, CodingKey { case name = "Name", ip = "IP", online = "Online" }
-}
-
 private struct Event: Decodable {
     let type: String
     let retry: Bool?
@@ -33,7 +25,7 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
     enum Screen: Identifiable {
         case activity, diff(RemoteTab)
         case files(RemoteTab, String? = nil), preview(RemoteTab, TerminalReference), upload(UploadContext)
-        case network, themes, settings, palette, reference(TerminalReference), ssh(Peer?, Destination? = nil), agents(RemoteTab)
+        case network, servers, themes, settings, palette, reference(TerminalReference), ssh(Peer?, Destination? = nil), agents(RemoteTab)
         case spaces, split(SplitAxis), splitSSH(SplitAxis, Peer?, Destination? = nil), authenticate(RemoteTab), project(RemoteTab)
         var id: String {
             switch self {
@@ -44,16 +36,19 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
             case .activity: return "activity"
             case .spaces: return "spaces"
             case .split(let axis): return axis.rawValue
-            case .splitSSH(let axis, let peer, let saved): return axis.rawValue + (saved?.id ?? peer?.ip ?? "ssh")
+            case .splitSSH(let axis, let peer, let saved):
+                return axis.rawValue + (saved.map { "saved-" + $0.id } ?? peer?.ip ?? "ssh")
             case .authenticate(let tab): return "login-" + tab.id
             case .project(let tab): return "project-" + tab.id
             case .network: return "network"
+            case .servers: return "servers"
             case .themes: return "themes"
             case .settings: return "settings"
             case .palette: return "palette"
             case .reference(let ref): return ref.id.uuidString
             case .agents(let tab): return tab.id
-            case .ssh(let peer, let saved): return "ssh-" + (saved?.id ?? peer?.ip ?? "direct")
+            case .ssh(let peer, let saved):
+                return "ssh-" + (saved.map { "saved-" + $0.id } ?? peer?.ip ?? "direct")
             }
         }
     }
@@ -82,9 +77,10 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
     @Published var peers: [Peer] = []
     @Published private(set) var sessions: [RemoteTab] = []
     @Published private(set) var active: RemoteTab?
-    @Published private(set) var saved = Destination.load()
+    private let serverStore = ServerStore()
+    @Published private(set) var saved = [Destination]()
     @Published var control = false
-    @Published var bookmarkError = false
+    @Published var serverError: String?
     private var local = LocalShell(root: URL.documentsDirectory)
     private(set) var foreground = true
     @Published var agentAlerts = UserDefaults.standard.bool(forKey: "activity.alerts") {
@@ -106,6 +102,7 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
         theme = current
         console = current.terminal()
         super.init()
+        updateServers { try serverStore.load() }
         StagedFile.cleanupOrphans()
         installNotifications()
         configure(console)
@@ -208,31 +205,54 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
     }
 
     func forget(_ destination: Destination) {
-        updateBookmarks(saved.filter { $0.id != destination.id })
+        updateServers {
+            let remaining = try serverStore.forget(destination.id)
+            // In-flight attempts and background tmux retries must not undo Forget.
+            for tab in sessions where tab.destination.sameTarget(as: destination) {
+                tab.remember = false
+            }
+            return remaining
+        }
     }
 
-    private func updateBookmarks(_ items: [Destination]) {
-        do {
-            try Destination.persist(items)
-            saved = items
-        } catch { bookmarkError = true }
+    private func updateServers(_ change: () throws -> [Destination]) {
+        do { saved = try change() }
+        catch ServerStore.Problem.changedHost {
+            serverError = "The saved host fingerprint differs. Verify the change with the server owner before forgetting the old entry."
+        } catch {
+            serverError = "Check available storage and try again while the device is unlocked. Existing entries were left unchanged."
+        }
     }
 
-    func addTab(_ destination: Destination, remember: Bool = false) -> RemoteTab {
-        let tab = RemoteTab(destination, remember: remember, theme: theme)
+    func openSaved(_ server: Destination, splitAxis: SplitAxis? = nil) {
+        // Refresh a renamed peer without converting an offline one to direct SSH.
+        let peer = server.peer.map { known in peers.first { $0.ip == known.ip } ?? known }
+        if let splitAxis { show(.splitSSH(splitAxis, peer, server)) }
+        else { show(.ssh(peer, server)) }
+    }
+
+    func addTab(_ destination: Destination) -> RemoteTab {
+        let tab = RemoteTab(destination, theme: theme)
         configure(tab.terminal)
         sessions.append(tab)
         return tab
     }
 
     func connect(_ destination: Destination, password: String = "", key: Data? = nil,
-                 passphrase: String = "", attach: Bool = false, remember: Bool = false,
+                 passphrase: String = "", attach: Bool = false, remember: Bool = true,
                  keyAlias: String? = nil, splitAxis: SplitAxis? = nil, existing: RemoteTab? = nil) {
         if let existing {
             guard sessions.contains(where: { $0 === existing }), existing.phase == .locked || existing.phase == .closed,
                   destination.sameTarget(as: existing.destination), existing.destination.pin == destination.pin else { return }
         }
-        let tab = existing ?? addTab(destination, remember: remember)
+        var target = destination
+        // Typing a saved endpoint again uses the same fingerprint check as
+        // picking it from the list, including for another user or tmux name.
+        if destination.pin.isEmpty, let known = saved.first(where: { $0.sameServer(as: destination) }) {
+            target.pin = known.pin
+        }
+        let tab = existing ?? addTab(target)
+        tab.remember = remember
         sheet = nil
         if let axis = splitAxis, panes.ids.count < PaneTree.maximumPanes {
             split(axis, with: tab.id)
@@ -242,7 +262,7 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
 
     func authenticate(_ tab: RemoteTab, password: String = "", key: Data? = nil, passphrase: String = "",
                       keyAlias: String? = nil, attach: Bool) {
-        tab.keyAlias = keyAlias
+        tab.destination.keySource = key == nil ? nil : (keyAlias.map(Destination.KeySource.keychain) ?? .imported)
         tab.quickLogin = password.isEmpty && passphrase.isEmpty && (key == nil || keyAlias != nil)
         let destination = tab.destination
         var body: [String: Any] = ["Host": destination.host, "User": destination.user, "Port": destination.port,
@@ -347,10 +367,9 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
             tab.hasLogin = true
             tab.connectedAt = Date()
             tab.destination.pin = event.value ?? ""
-            if tab.remember && !tab.destination.tmux.isEmpty && !tab.destination.pin.isEmpty {
-                let d = tab.destination
-                updateBookmarks([d] + saved.filter { !$0.sameTarget(as: d) })
+            if tab.remember {
                 tab.remember = false
+                updateServers { try serverStore.record(tab.destination) }
             }
             let size = tab.terminal.getTerminal().getDims()
             sizeChanged(source: tab.terminal, newCols: size.cols, newRows: size.rows)

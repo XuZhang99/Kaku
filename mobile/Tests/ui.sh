@@ -17,7 +17,7 @@ cp -R App.xcconfig KakuMobile.xcodeproj Info.plist Sources Resources Packages Ka
 cp -R Tests/UI "$root/App/Tests/"
 cp Tests/TouchProbe.swift "$root/App/Sources/"
 cp Tests/TouchUITests.swift "$root/App/Tests/UI/"
-sed -i '' 's/TerminalHome()/UITestHome()/' "$root/App/Sources/App.swift"
+sed -i '' -e 's/TerminalHome()/UITestHome()/' -e 's/= Workspace()/= uiTestWorkspace()/' "$root/App/Sources/App.swift"
 sed -i '' "s/dev.kaku.mobile.prototype/$bundle/" "$root/App/App.xcconfig"
 sed -i '' "s/dev.kaku.mobile.uitests/$bundle.tests/g" "$root/App/KakuMobile.xcodeproj/project.pbxproj"
 xcodebuild test -project "$root/App/KakuMobile.xcodeproj" -scheme KakuMobile -configuration Debug \

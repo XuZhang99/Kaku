@@ -89,6 +89,66 @@ import XCTest
     }
 
     #if targetEnvironment(simulator)
+    func testSavedServers() {
+        app.terminate()
+        app.launchArguments = ["--server-list"]
+        app.launch()
+        tap("New SSH connection")
+        title("New SSH session")
+        tap("server.direct")
+        title("Sign in")
+        XCTAssertEqual(app.textFields["Host or IP address"].value as? String, "dev.example")
+        XCTAssertEqual(app.textFields["Username"].value as? String, "developer")
+        XCTAssertEqual(app.textFields["22"].value as? String, "2222")
+        XCTAssertTrue(app.secureTextFields["Password (optional)"].exists)
+        XCTAssertFalse(app.textFields["Host or IP address"].isEnabled)
+        tap("Cancel")
+        tap("New SSH connection")
+        tap("server.tmux")
+        title("Resume tmux")
+        XCTAssertTrue(app.segmentedControls.buttons["Private key"].isSelected)
+        XCTAssertTrue(app.staticTexts["The saved key is unavailable. Choose a key to continue."].exists)
+        XCTAssertFalse(app.buttons["Resume"].firstMatch.isEnabled)
+        tap("Cancel")
+
+        tap("New SSH connection")
+        tap("ssh.allServers")
+        title("Saved servers")
+        let query = app.searchFields.firstMatch
+        XCTAssertTrue(query.waitForExistence(timeout: 4))
+        query.tap()
+        query.typeText("build-mac")
+        XCTAssertTrue(app.buttons["server.tailnet"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["server.direct"].exists)
+        tap("server.tailnet")
+        title("Sign in")
+        XCTAssertFalse(app.buttons["Connect"].firstMatch.isEnabled)
+        XCTAssertTrue(app.staticTexts["Connect to Tailscale to use this saved server."].exists)
+        tap("Cancel")
+
+        func openServers() {
+            if app.buttons["sidebar.servers"].exists {
+                tap("sidebar.servers")
+            } else {
+                tap("Switch sessions")
+                tap("Saved servers")
+            }
+            title("Saved servers")
+        }
+        openServers()
+        app.buttons["server.direct"].swipeLeft()
+        tap("Forget")
+        XCTAssertTrue(app.buttons["server.direct"].waitForNonExistence(timeout: 4))
+        app.terminate()
+        app.launchArguments = []
+        app.launch()
+        XCTAssertTrue(app.buttons["Command palette"].waitForExistence(timeout: 10))
+        openServers()
+        XCTAssertTrue(app.buttons["server.tailnet"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["server.tmux"].exists)
+        XCTAssertFalse(app.buttons["server.direct"].exists)
+    }
+
     func testAutoConnectTailscale() {
         func openSettings() -> XCUIElement {
             if app.buttons["sidebar.settings"].exists {

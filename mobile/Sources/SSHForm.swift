@@ -24,7 +24,9 @@ struct SSHForm: View {
     @State private var problem: String?
     @State private var tmuxEnabled: Bool
     @State private var tmux: String
-    @State private var remember = false
+    @State private var remember = true
+    @State private var loadedIdentity = false
+    @State private var missingIdentity = false
 
     init(peer: Peer?, previous: Destination?, splitAxis: SplitAxis? = nil, login: RemoteTab? = nil) {
         self.splitAxis = splitAxis
@@ -35,11 +37,20 @@ struct SSHForm: View {
         _port = State(initialValue: String(previous?.port ?? 22))
         _user = State(initialValue: previous?.user ?? "")
         _tmuxEnabled = State(initialValue: previous?.tmux.isEmpty == false)
-        _tmux = State(initialValue: previous?.tmux ?? "kaku")
+        let session = previous?.tmux ?? ""
+        _tmux = State(initialValue: session.isEmpty ? "kaku" : session)
     }
 
     private var pinned: Bool { previous?.pin.isEmpty == false }
-    private var restoring: Bool { pinned && previous?.tmux.isEmpty == false }
+    private var restoring: Bool { pinned && tmuxEnabled && !tmux.isEmpty && previous?.tmux == tmux }
+    private var recent: [Destination] {
+        guard previous == nil else { return [] }
+        return app.saved.filter { peer == nil || $0.peer?.ip == peer?.ip }
+    }
+    private var alreadySaved: Bool {
+        guard pinned, let previous, previous.tmux == (tmuxEnabled ? tmux : "") else { return false }
+        return app.saved.contains { $0.sameTarget(as: previous) && $0.pin == previous.pin }
+    }
     private var destination: String { peer?.ip ?? host.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var username: String { user.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var canConnect: Bool {
@@ -51,7 +62,7 @@ struct SSHForm: View {
     var body: some View {
         NavigationStack {
             Form {
-                if previous == nil && peer == nil && !app.saved.isEmpty { bookmarks.listRowBackground(app.theme.surface) }
+                if !recent.isEmpty { savedServers.listRowBackground(app.theme.surface) }
                 Section {
                     if let peer {
                         LabeledContent(peer.name, value: peer.ip)
@@ -64,7 +75,7 @@ struct SSHForm: View {
                     if peer == nil && !pinned && splitAxis == nil {
                         Button("Use a Tailscale device") { app.sheet = .network }
                     } else if let peer, !app.peers.contains(where: { $0.ip == peer.ip }) {
-                        Text("Start Tailscale before resuming this device.")
+                        Text("Connect to Tailscale to use this saved server.")
                     }
                 }.disabled(pinned).listRowBackground(app.theme.surface)
                 Section {
@@ -86,15 +97,20 @@ struct SSHForm: View {
                             Text("Use 1–64 letters or digits. Hyphens and underscores are allowed after the first character.")
                                 .font(.caption).foregroundStyle(app.theme.caution)
                         }
-                        if !pinned { Toggle("Remember destination", isOn: $remember) }
                     }
                 } footer: {
                     if restoring { Text("Reattach to this exact session using the saved host fingerprint.") }
-                    else if pinned { Text("Sign in again using the saved host fingerprint.") }
-                    else if tmuxEnabled {
-                        Text("Create or join this session on a server with tmux. Kaku retries dropped connections. Remembering saves the destination and verified host fingerprint only.")
-                    }
-                }.disabled(pinned).listRowBackground(app.theme.surface)
+                    else if tmuxEnabled { Text("Create or join this session. Kaku retries dropped connections.") }
+                    else if pinned { Text("Open a new shell using the saved host fingerprint.") }
+                }.disabled(login != nil).listRowBackground(app.theme.surface)
+                if !alreadySaved {
+                    Section {
+                        Toggle("Remember server", isOn: $remember)
+                            .accessibilityIdentifier("ssh.remember")
+                    } footer: {
+                        Text("After sign-in, save the server, username, verified fingerprint and connection options on this device. Passwords and passphrases are never saved.")
+                    }.listRowBackground(app.theme.surface)
+                }
                 if let peer, !app.peers.contains(where: { $0.ip == peer.ip }) {
                     Button("Open Tailscale") { app.sheet = .network }.listRowBackground(app.theme.surface)
                 }
@@ -110,9 +126,16 @@ struct SSHForm: View {
             }
             .onAppear {
                 names = KeyStore.names()
-                if let alias = login?.keyAlias, names.contains(alias), let bytes = try? KeyStore.fetch(alias) {
-                    useKey = true
-                    choose(bytes, name: alias, saved: true)
+                guard !loadedIdentity else { return }
+                loadedIdentity = true
+                guard let source = previous?.keySource else { return }
+                useKey = true
+                if case let .keychain(alias) = source {
+                    if names.contains(alias), let bytes = try? KeyStore.fetch(alias) {
+                        choose(bytes, name: alias, saved: true)
+                    } else {
+                        missingIdentity = true
+                    }
                 }
             }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.item]) { result in
@@ -141,26 +164,26 @@ struct SSHForm: View {
         }
     }
 
-    private var bookmarks: some View {
-        Section("Resume tmux") {
-            ForEach(app.saved) { item in
-                Button {
-                    if let splitAxis { app.sheet = .splitSSH(splitAxis, item.peer, item) }
-                    else { app.sheet = .ssh(item.peer, item) }
+    private var savedServers: some View {
+        Section("Saved servers") {
+            ForEach(recent.prefix(2)) { server in
+                ServerRow(server: server, splitAxis: splitAxis)
+            }
+            if recent.count > 2 {
+                NavigationLink {
+                    ServerList(peer: peer, splitAxis: splitAxis)
                 } label: {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Label(item.tmux, systemImage: "rectangle.on.rectangle")
-                        Text(item.label + " · " + String(item.port) + (item.peer == nil ? "" : " · Tailscale"))
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                }.swipeActions {
-                    Button("Forget", role: .destructive) { app.forget(item) }
-                }
+                    Text("View all (\(recent.count))")
+                }.accessibilityIdentifier("ssh.allServers")
             }
         }
     }
 
     @ViewBuilder private var keyFields: some View {
+        if missingIdentity {
+            Text("The saved key is unavailable. Choose a key to continue.")
+                .font(.footnote).foregroundStyle(app.theme.caution)
+        }
         if !names.isEmpty {
             Menu("Choose from Keychain", systemImage: "key") {
                 ForEach(names, id: \.self) { name in
@@ -196,6 +219,7 @@ struct SSHForm: View {
 
     private func choose(_ data: Data?, name: String, saved: Bool) {
         key = data
+        missingIdentity = false
         keyName = name
         stored = saved
         passphrase = ""
@@ -206,7 +230,7 @@ struct SSHForm: View {
         let target = Destination(host: destination, port: Int(port) ?? 22, user: username, peer: peer,
                                  tmux: tmuxEnabled ? tmux : "", pin: pinned ? previous?.pin ?? "" : "")
         app.connect(target, password: useKey ? "" : password, key: useKey ? key : nil,
-                    passphrase: useKey ? passphrase : "", attach: restoring, remember: remember,
+                    passphrase: useKey ? passphrase : "", attach: restoring, remember: alreadySaved || remember,
                     keyAlias: useKey && stored ? keyName : nil, splitAxis: splitAxis, existing: login)
         password = ""
         key = nil

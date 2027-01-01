@@ -32,6 +32,8 @@ export SIMCTL_CHILD_FIXTURE_IP="$(sed -n '2p' "$out/fixture")"
 export SIMCTL_CHILD_FIXTURE_KEY="$(sed -n '3p' "$out/fixture")"
 export SIMCTL_CHILD_MUX_PORT="$(sed -n '4p' "$out/fixture")"
 export SIMCTL_CHILD_MUX_KEY="$(sed -n '5p' "$out/fixture")"
+export SIMCTL_CHILD_PASSWORD_PORT="$(sed -n '6p' "$out/fixture")"
+export SIMCTL_CHILD_PASSWORD_PIN="$(sed -n '7p' "$out/fixture")"
 [[ "$SIMCTL_CHILD_TS_CONTROL_URL" = http://127.0.0.1:* && -n "$SIMCTL_CHILD_FIXTURE_KEY" ]]
 xcrun simctl install "$device" "$out/Build/Build/Products/Debug-iphonesimulator/KakuMobile.app"
 data="$(xcrun simctl get_app_container "$device" "$bundle" data)"
@@ -58,7 +60,7 @@ for i in {1..220}; do
         last="$result"
         if [[ -n "${KAKU_SCREENSHOTS:-}" ]]; then
             case "$result" in
-                Themes|ThemesLight|Light|Local|Settings|Palette|Tailscale|SSH|Files|Preview|Upload|Diff|Sessions|LightSessions|Agent|Activity|Connected|Split|Stacked|Workspaces)
+                Themes|ThemesLight|Light|Local|Settings|Palette|Tailscale|SSH|SavedServers|NewSession|Files|Preview|Upload|Diff|Sessions|LightSessions|Agent|Activity|Connected|Split|Stacked|Workspaces)
                     xcrun simctl io "$device" screenshot "$KAKU_SCREENSHOTS-$result.png" ;;
             esac
         fi
@@ -66,7 +68,7 @@ for i in {1..220}; do
     case "$result" in
         PASS)
             check_relaunch RESTORED 1 ""
-            echo 'PASS restored appearance and signed-in Tailscale node'
+            echo 'PASS restored servers, verified new SSH logins, appearance and signed-in Tailscale node'
             check_relaunch DISABLED 0 off
             echo 'PASS disabled auto-connect, manual connection and disconnect'
             check_relaunch ENABLED 0 on

@@ -24,7 +24,7 @@ struct NetworkPanel: View {
                         HStack { ProgressView(); Text("Waiting for Tailscale").foregroundStyle(.secondary) }
                     }
                 } footer: {
-                    Text("Kaku joins your tailnet as a separate device. Only SSH sessions opened from this device list use the built-in connection.")
+                    Text("Kaku joins your tailnet as a separate device. SSH connections to these devices and their saved entries use Kaku’s built-in network.")
                 }.listRowBackground(app.theme.surface)
                 if app.status == "Running" {
                     Section {
