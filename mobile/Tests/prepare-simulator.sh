@@ -6,7 +6,7 @@ testdir="$1"
 mkdir -p "$testdir/Tests"
 cp -R Tests/UI "$testdir/Tests/"
 cp -R App.xcconfig KakuMobile.xcodeproj Info.plist Sources Resources Packages KakuNet.xcframework "$testdir/"
-cp Tests/SimulatorSmoke.swift "$testdir/Sources/"
+cp Tests/SimulatorSmoke.swift Tests/DocumentFixtures.swift "$testdir/Sources/"
 cp Tests/RenderProbe.swift "$testdir/Packages/SwiftTerm/Sources/SwiftTerm/"
 sed -i '' '/\.environmentObject(app)/a\
                 .task { await app.smoke() }

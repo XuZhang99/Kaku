@@ -1,5 +1,68 @@
 import XCTest
 
+@MainActor final class DocumentUITests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        app = XCUIApplication()
+        app.launchArguments = ["--document-probe"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Markdown"].waitForExistence(timeout: 10))
+    }
+
+    func testMarkdownPreviewSourceAndDraft() {
+        app.buttons["Markdown"].tap()
+        XCTAssertTrue(app.navigationBars["Release.md"].waitForExistence(timeout: 5))
+        let page = app.webViews.firstMatch
+        XCTAssertTrue(page.staticTexts["Session handoff"].waitForExistence(timeout: 8))
+        XCTAssertTrue(page.staticTexts["Device"].exists)
+        XCTAssertFalse(app.textFields["Line"].exists)
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        app.buttons["Source"].tap()
+        XCTAssertTrue(app.staticTexts["Line 3"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["# Session handoff"].exists)
+        app.buttons["Edit"].firstMatch.tap()
+        let editor = app.textViews["file.contents"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        editor.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.03)).tap()
+        editor.typeText("New draft")
+        app.buttons["Preview"].firstMatch.tap()
+        XCTAssertTrue(page.staticTexts.matching(NSPredicate(format: "label CONTAINS 'New draft'")).firstMatch.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["Save"].exists)
+        app.buttons["Close"].tap()
+        XCTAssertTrue(app.buttons["Discard edits"].waitForExistence(timeout: 4))
+    }
+
+    func testReadAndSelectWhileSessionUpdates() {
+        app.buttons["Markdown"].tap()
+        let page = app.webViews.firstMatch
+        let title = page.staticTexts["Session handoff"]
+        XCTAssertTrue(title.waitForExistence(timeout: 8))
+        title.press(forDuration: 0.8)
+        XCTAssertTrue(app.menuItems["Copy"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        title.tap()
+        page.swipeUp()
+        page.swipeUp()
+        XCTAssertFalse(title.isHittable)
+        XCTAssertFalse(title.wait(for: \.isHittable, toEqual: true, timeout: 1.5))
+    }
+
+    func testReaderConfirmsWebLinks() {
+        app.buttons["Markdown"].tap()
+        let page = app.webViews.firstMatch
+        let link = page.links["View details"].firstMatch
+        XCTAssertTrue(link.waitForExistence(timeout: 8))
+        if !link.isHittable { page.swipeUp(velocity: .slow) }
+        link.tap()
+        XCTAssertTrue(app.navigationBars["Open link"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["https://example.org/details"].exists)
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Release.md"].waitForExistence(timeout: 5))
+    }
+}
+
 @MainActor final class BrowserUITests: XCTestCase {
     private var app: XCUIApplication!
 

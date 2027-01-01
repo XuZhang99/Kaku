@@ -26,11 +26,50 @@ struct UITestHome: View {
             TouchProbe()
         } else if ProcessInfo.processInfo.arguments.contains("--link-probe") {
             LinkProbe()
+        } else if ProcessInfo.processInfo.arguments.contains("--document-probe") {
+            DocumentProbe()
         } else if ProcessInfo.processInfo.arguments.contains("--session-menu") {
             SessionMenuProbe()
         } else {
             TerminalHome()
         }
+    }
+}
+
+// Drive the actual file editor in an isolated tab with no SSH transport.
+// Only supply bytes in response to a file request. The simulator smoke suite
+// separately exercises the same path through the SFTP server.
+private struct DocumentProbe: View {
+    @EnvironmentObject private var app: Workspace
+    private static let markdown = DocumentFixtures.markdown + String(repeating: "\n\nMore server output.", count: 50) + "\n\nEnd of report"
+
+    var body: some View {
+        TerminalHome()
+            .safeAreaInset(edge: .top) {
+                Button("Markdown") {
+                    guard let tab = app.active else { return }
+                    app.show(.preview(tab, TerminalReference(value: "/project/Release.md", line: 3, tab: tab)))
+                }
+            }
+            .task {
+                let tab = app.addTab(Destination(host: "dev.example", port: 22, user: "dev", peer: nil, tmux: ""))
+                tab.phase = .connected
+                app.select(tab)
+                var tick = 0
+                while !Task.isCancelled {
+                    if case let .preview(_, item) = app.sheet, let id = app.fileCalls.keys.first {
+                        app.fileReply(FileReply(id: id, path: item.value, revision: "v1", error: nil, entries: nil,
+                                                data: Data(Self.markdown.utf8), bytes: nil, total: nil, truncated: nil),
+                                      from: tab, progress: false)
+                    }
+                    if tick.isMultiple(of: 6) {
+                        tab.terminal.feed(text: "Building \(tick)\r\n")
+                        app.objectWillChange.send()
+                    }
+                    tick += 1
+                    do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+                }
+            }
     }
 }
 

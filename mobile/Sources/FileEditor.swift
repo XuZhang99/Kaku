@@ -12,6 +12,8 @@ struct FileEditor: View {
     @State private var text = ""
     @State private var loading = false
     @State private var editing = false
+    @State private var showingSource = false
+    @State private var link: TerminalReference?
     @State private var error: String?
     @State private var discard = false
     @State private var confirmSave = false
@@ -43,11 +45,28 @@ struct FileEditor: View {
                         Text("\(text.utf8.count) bytes").foregroundStyle(valid ? Ink.secondary : app.theme.caution)
                         if dirty { Text("Modified").foregroundStyle(app.theme.caution) }
                         Spacer()
-                        Button("Preview") { editing = false }
+                        Button("Preview") {
+                            showingSource = false
+                            editing = false
+                        }
                     }.font(.footnote).padding(12).background(app.theme.surface)
                     TextEditor(text: $text).font(.system(size: 14, design: .monospaced))
+                        .accessibilityIdentifier("file.contents")
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                         .scrollContentBackground(.hidden).padding(.horizontal, 8)
+                } else if let kind = DocumentKind(path: filename) {
+                    Picker("View", selection: $showingSource) {
+                        Text("Preview").tag(false)
+                        Text("Source").tag(true)
+                    }
+                    .pickerStyle(.segmented).padding(.horizontal, 16).padding(.vertical, 8)
+                    if showingSource {
+                        SourceView(text, line: item.line, column: item.column)
+                    } else {
+                        DocumentPreview(kind: kind, text: text, theme: app.theme) { url in
+                            if app.settings.openLinks { link = TerminalReference.web(url.absoluteString, tab: tab) }
+                        }
+                    }
                 } else {
                     SourceView(text, line: item.line, column: item.column)
                 }
@@ -84,6 +103,7 @@ struct FileEditor: View {
             }
             .overlay { if uploading { ProgressView("Saving").padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12)) } }
             .task { if version == nil { await load() } }
+            .sheet(item: $link) { ReferencePanel(item: $0) }
             .confirmationDialog("Discard unsaved edits?", isPresented: $discard, titleVisibility: .visible) {
                 Button("Discard edits", role: .destructive) { dismiss() }
             }

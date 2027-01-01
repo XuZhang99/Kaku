@@ -286,6 +286,8 @@ extension Workspace {
             mark("SFTP OK")
             let project = "/home/tester/project"
             let source = project + "/Build.swift"
+            let notes = try await file("create", on: first, path: project, name: "Release.md",
+                                       data: Data(DocumentFixtures.markdown.utf8))
             // Exercise the same grid coordinates the tap recognizer sends. The
             // path spans a soft wrap and follows two double-width characters.
             let grid = first.terminal.getTerminal()
@@ -346,6 +348,9 @@ extension Workspace {
             await shot("Files")
             sheet = .preview(first, reference)
             await shot("Preview")
+            guard let notesPath = notes.path else { mark("Missing Markdown file"); return }
+            sheet = .preview(first, TerminalReference(value: notesPath, tab: first))
+            await shot("Markdown")
             let text = Data("Update session recovery.\n".utf8)
             let stage = try StagedFile(bytes: text, name: "Release notes.txt")
             let provider = NSItemProvider()
