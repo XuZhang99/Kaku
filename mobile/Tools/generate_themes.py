@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
-"""Export the bundled desktop color catalog for SwiftTerm. Requires Python 3.11+."""
+"""Generate the SwiftTerm and interface colors used by Kaku Mobile."""
 import argparse
 import json
 from pathlib import Path
 import re
-import tomllib
 
 MOBILE = Path(__file__).resolve().parent.parent
-SOURCE = MOBILE.parent / "config/src/scheme_data.rs"
+SOURCE = MOBILE / "Tools/Palettes.json"
 OUTPUT = MOBILE / "Resources/Themes.json"
 FEATURED = (
     "Tokyo Night", "Tokyo Night Day", "Kaku Dark", "Kaku Light", "Pure Black", "Pure White",
@@ -52,15 +51,14 @@ def legible(color, background, minimum=4.5):
     return target
 
 
-def export(name, doc):
-    c = doc["colors"]
+def export(c):
+    name = c["name"]
     bg, fg = rgb(c["background"]), rgb(c["foreground"])
     dark = luminance(bg) < .179
-    ansi = [rgb(value) for value in c["ansi"] + c["brights"]]
+    ansi = [rgb(value) for value in c["ansi"]]
     if len(ansi) != 16:
         raise ValueError(name)
-    # SwiftTerm uses the same index for foreground and background. Desktop
-    # Kaku has additional background-only remapping that is unavailable here.
+    # SwiftTerm uses the same index for foreground and background.
     if name in ("Kaku Dark", "Pure Black"):
         ansi[0], ansi[8], ansi[13] = bg, 0x9995AA, 0xBCA3FB
     # Separate interactive UI colors from the terminal palette. Many schemes
@@ -85,24 +83,16 @@ def export(name, doc):
                 selection=selection, selectionText=legible(rgb(c.get("selection_fg", c["foreground"]), fg), selection),
                 panel=surface, highlight=selected, tint=legible(accent, surface),
                 success=legible(ansi[2], selected), warning=legible(ansi[3], surface),
-                author=doc.get("metadata", {}).get("author"), origin=doc.get("metadata", {}).get("origin_url"))
+                author=c.get("author"), origin=c.get("origin"))
 
 
 def catalog():
-    source = SOURCE.read_text(encoding="utf-8")
     entries = {}
-    for line in source.splitlines():
-        if not line.startswith('("'):
-            continue
-        # Each generated Rust tuple contains two escaped string literals.
-        row = re.sub(r'\\u\{([a-fA-F0-9]+)\}', lambda m: chr(int(m[1], 16)), line[1:-2])
-        name, scheme = json.loads("[" + row + "]")
+    for palette in json.loads(SOURCE.read_text(encoding="utf-8")):
+        name = palette["name"]
         if name in entries:
             raise ValueError("Duplicate theme " + name)
-        entries[name] = export(name, tomllib.loads(scheme))
-    expected = int(re.search(r"pub const SCHEMES: .*; (\d+)\]", source)[1])
-    if len(entries) != expected:
-        raise ValueError(f"Found {len(entries)} of {expected} themes")
+        entries[name] = export(palette)
     ordered = [entries.pop(name) for name in FEATURED]
     return ordered + list(entries.values())
 

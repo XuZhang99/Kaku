@@ -1,6 +1,6 @@
 # Kaku Mobile 0.8
 
-Native SwiftUI and UIKit terminal for iPhone and iPad, targeting iOS and iPadOS 17 or later on arm64. The app embeds SwiftTerm and a Go SSH client with an in-process Tailscale node. It runs independently of the macOS Kaku GUI.
+Native SwiftUI and UIKit terminal for iPhone and iPad, targeting iOS and iPadOS 17 or later on arm64. The app embeds SwiftTerm and a Go SSH client with an in-process Tailscale node.
 
 ## Run
 
@@ -17,9 +17,9 @@ Tap a theme to apply it immediately. The preview is an example, and no command i
 - Selecting a theme sets a fixed appearance and remembers it as the latest light or dark choice. For a custom day and night pair, choose one light theme, choose one dark theme, then enable **Follow system**. The two names under the switch show which pair is active. Disabling it keeps the current theme.
 - **Settings → App Icon** offers Kaku, Frost, Tide, Sunset, Iris and Classic. Select an icon to apply it. The Default, Dark, Clear and Tinted controls preview system styles. Set the actual style and tint on your Home Screen.
 - The same theme is applied to local and remote terminals, including inactive tabs and new sessions. The app updates the foreground, background, cursor, selection, 16 ANSI colors and interface controls without clearing terminal buffers or reconnecting. Applications that send their own RGB colors can still override the terminal defaults.
-- Preferences and favorites are saved on this device. No theme data is fetched at runtime. The palette catalog comes from Kaku’s desktop schemes and retains available author and origin metadata. Mobile adapts interface contrast and selected ANSI entries for SwiftTerm. Desktop Lua overrides and indexed color remaps are outside this catalog.
+- Preferences and favorites are saved on this device. No theme data is fetched at runtime. The catalog retains available author and origin metadata. Kaku adapts interface contrast and selected ANSI entries for SwiftTerm.
 
-In the repository, run `python3 Tools/generate_themes.py` from the mobile directory after updating `config/src/scheme_data.rs` and use `--check` to validate the snapshot. This step requires Python 3.11 or later and the desktop sources. The standalone Xcode archive already contains the generated resource.
+To edit the catalog, update [Tools/Palettes.json](Tools/Palettes.json) and run `python3 Tools/generate_themes.py` from this directory. Each palette has a name, background, foreground and 16 ANSI colors. The generator derives terminal and interface colors for [Resources/Themes.json](Resources/Themes.json). Run `python3 Tools/generate_themes.py --check` to verify that the bundled catalog matches its source. Both files are included in the repository.
 
 ## Terminal controls
 
