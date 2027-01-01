@@ -292,6 +292,28 @@ import XCTest
     func testThemes() {
         tap("Themes")
         title("Themes")
+        let automatic = app.switches["themes.followSystem"].firstMatch
+        XCTAssertTrue(automatic.waitForExistence(timeout: 5))
+        XCTAssertEqual(automatic.value as? String, "1")
+        let dark = app.buttons["Tokyo Night"].firstMatch
+        let light = app.buttons["Tokyo Night Day"].firstMatch
+        XCTAssertTrue(dark.waitForExistence(timeout: 5))
+        XCTAssertTrue(light.waitForExistence(timeout: 5))
+        XCTAssertNotEqual(dark.isSelected, light.isSelected)
+        let alternative = dark.isSelected ? light : dark
+        alternative.tap()
+        XCTAssertEqual(automatic.value as? String, "0")
+        XCTAssertTrue(alternative.isSelected)
+        app.terminate()
+        app.launch()
+        tap("Themes")
+        title("Themes")
+        XCTAssertTrue(automatic.waitForExistence(timeout: 5))
+        XCTAssertEqual(automatic.value as? String, "0")
+        XCTAssertTrue(alternative.isSelected)
+        automatic.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        XCTAssertEqual(automatic.value as? String, "1")
+        XCTAssertFalse(alternative.isSelected)
     }
 
     // XCUITest attaches a virtual keyboard on the first modifier press.

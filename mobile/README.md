@@ -10,7 +10,9 @@ The initial Local console implements a small set of commands in the app's Docume
 
 ## Themes
 
-Tap the **palette** in the terminal header or use **Settings → Themes**. Tap a theme to apply it immediately. The preview is an example, and no command is sent to your shell. The default is Kaku Dark. Browse the 1,005 bundled themes offline, search by name, filter by brightness or tap a star to keep a favorite.
+Kaku follows the system appearance by default, using **Tokyo Night** in dark mode and **Tokyo Night Day** in light mode. Upgrades keep saved theme choices and favorites. Both defaults appear first in **Settings → Themes**, also available from the palette in the terminal header.
+
+Tap a theme to apply it immediately. The preview is an example, and no command is sent to your shell. Browse the 1,005 bundled themes offline, search by name, filter by brightness or tap a star to keep a favorite.
 
 - Selecting a theme sets a fixed appearance and remembers it as the latest light or dark choice. For a custom day and night pair, choose one light theme, choose one dark theme, then enable **Follow system**. The two names under the switch show which pair is active. Disabling it keeps the current theme.
 - **Settings → App Icon** offers Kaku, Frost, Tide, Sunset, Iris and Classic. Select an icon to apply it. The Default, Dark, Clear and Tinted controls preview system styles. Set the actual style and tint on your Home Screen.

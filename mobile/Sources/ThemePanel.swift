@@ -114,6 +114,11 @@ struct ThemePanel: View {
         .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(Ink.primary.opacity(0.13)))
     }
 
+    @ViewBuilder private var systemThemes: some View {
+        Label(app.appearance.light, systemImage: "sun.max")
+        Label(app.appearance.dark, systemImage: "moon")
+    }
+
     private var automatic: some View {
         Toggle(isOn: Binding(get: { app.appearance.followSystem }, set: { enabled in
             app.changeAppearance {
@@ -123,13 +128,15 @@ struct ThemePanel: View {
         })) {
             VStack(alignment: .leading, spacing: 6) {
                 Label("Follow system", setting: .systemAppearance).font(.subheadline.weight(.semibold))
-                HStack(spacing: 12) {
-                    Label(app.appearance.light, systemImage: "sun.max")
-                    Label(app.appearance.dark, systemImage: "moon")
-                }.font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) { systemThemes }.fixedSize()
+                    VStack(alignment: .leading, spacing: 4) { systemThemes }
+                }
+                .font(.caption).foregroundStyle(.secondary)
             }
         }
         .tint(app.theme.accent)
+        .accessibilityIdentifier("themes.followSystem")
         .accessibilityHint("Use your last light and dark themes. Picking a theme switches back to a fixed appearance.")
     }
 

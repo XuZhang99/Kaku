@@ -88,7 +88,7 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
     }
     @Published private(set) var theme: Theme
     @Published private(set) var appearance: ThemePreferences
-    private var systemScheme: ColorScheme = .dark
+    private var systemScheme: ColorScheme
     weak var shortcutReceiver: ShortcutReceiver.Receiver?
     let console: TerminalView
     var terminal: TerminalView { active?.terminal ?? console }
@@ -97,7 +97,10 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
 
     override init() {
         let prefs = ThemePreferences.load()
-        let current = prefs.resolve(.dark)
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let scheme: ColorScheme = scene?.traitCollection.userInterfaceStyle == .light ? .light : .dark
+        systemScheme = scheme
+        let current = prefs.resolve(scheme)
         appearance = prefs
         theme = current
         console = current.terminal()

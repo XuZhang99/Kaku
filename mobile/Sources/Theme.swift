@@ -34,23 +34,36 @@ struct Theme: Decodable, Identifiable {
 
     func color(_ index: Int) -> Ink { ansi[index].ink }
 
-    // Keep a functional console if a manually assembled app omits the resource.
+    static let defaultDark = "Tokyo Night"
+    static let defaultLight = "Tokyo Night Day"
+
+    // A manually assembled app without the JSON resource still has both appearances.
     static let catalog: [Theme] = {
         if let url = Bundle.main.url(forResource: "Themes", withExtension: "json"),
            let data = try? Data(contentsOf: url),
            let list = try? JSONDecoder().decode([Theme].self, from: data),
-           list.first?.name == "Kaku Dark", list.allSatisfy({ $0.ansi.count == 16 }) {
+           list.contains(where: { $0.name == defaultDark && $0.dark }),
+           list.contains(where: { $0.name == defaultLight && !$0.dark }),
+           list.allSatisfy({ $0.ansi.count == 16 }) {
             return list
         }
-        return [Theme(name: "Kaku Dark", dark: true, bg: 0x15141b, fg: 0xd5d4d6,
-                      ansi: [0x15141b,0xd85d5d,0x58d8ad,0xdaae76,0x68afda,0xd383da,0x90c9e6,0xd5d4d6,
-                             0x9995aa,0xf48787,0x89e7c5,0xf0cd98,0x93cffa,0xbca3fb,0xabe6ee,0xeeeeef],
-                      cursor: 0xbca3fb, cursorText: 0x15141b, selection: 0x583f84, selectionText: 0xffffff,
-                      panel: 0x1f1d28, highlight: 0x2f2b42, tint: 0xbca3fb, success: 0x58d8ad,
-                      warning: 0xdaae76, author: nil)]
+        return [
+            Theme(name: defaultDark, dark: true, bg: 0x1a1b26, fg: 0xc0caf5,
+                  ansi: [0x15161e,0xf7768e,0x9ece6a,0xe0af68,0x7aa2f7,0xbb9af7,0x7dcfff,0xa9b1d6,
+                         0x414868,0xf7768e,0x9ece6a,0xe0af68,0x7aa2f7,0xbb9af7,0x7dcfff,0xc0caf5],
+                  cursor: 0xc0caf5, cursorText: 0x1a1b26, selection: 0x283457, selectionText: 0xc0caf5,
+                  panel: 0x252633, highlight: 0x333545, tint: 0x7aa2f7, success: 0x9ece6a,
+                  warning: 0xe0af68, author: "folke"),
+            Theme(name: defaultLight, dark: false, bg: 0xe1e2e7, fg: 0x3760bf,
+                  ansi: [0xe9e9ed,0xf52a65,0x587539,0x8c6c3e,0x2e7de9,0x9854f1,0x007197,0x6172b0,
+                         0xa1a6c5,0xf52a65,0x587539,0x8c6c3e,0x2e7de9,0x9854f1,0x007197,0x3760bf],
+                  cursor: 0x3760bf, cursorText: 0xe1e2e7, selection: 0xb6bfe2, selectionText: 0x29488f,
+                  panel: 0xd6dae4, highlight: 0xc8cee1, tint: 0x225eaf, success: 0x465e2e,
+                  warning: 0x705632, author: "folke")
+        ]
     }()
     private static let byName = Dictionary(catalog.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
-    static func named(_ name: String) -> Theme { byName[name] ?? catalog[0] }
+    static func named(_ name: String) -> Theme { byName[name] ?? byName[defaultDark] ?? catalog[0] }
 
     func terminal() -> TerminalView {
         let size: CGFloat = UIDevice.current.userInterfaceIdiom == .phone ? 13 : 15
@@ -82,10 +95,10 @@ struct Theme: Decodable, Identifiable {
 }
 
 struct ThemePreferences: Codable, Equatable {
-    var fixed = "Kaku Dark"
-    var light = "Kaku Light"
-    var dark = "Kaku Dark"
-    var followSystem = false
+    var fixed = Theme.defaultDark
+    var light = Theme.defaultLight
+    var dark = Theme.defaultDark
+    var followSystem = true
     var favorites: Set<String> = []
 
     func resolve(_ system: ColorScheme) -> Theme {
@@ -99,12 +112,13 @@ struct ThemePreferences: Codable, Equatable {
     }
 
     private static let key = "appearance.v1"
-    static func load() -> ThemePreferences {
-        guard let data = UserDefaults.standard.data(forKey: key),
+    static func load(from defaults: UserDefaults = .standard) -> ThemePreferences {
+        guard let data = defaults.data(forKey: key),
               var prefs = try? JSONDecoder().decode(Self.self, from: data) else { return Self() }
         prefs.fixed = Theme.named(prefs.fixed).name
-        if Theme.named(prefs.light).dark { prefs.light = "Kaku Light" }
-        prefs.dark = Theme.named(prefs.dark).dark ? Theme.named(prefs.dark).name : "Kaku Dark"
+        if Theme.named(prefs.light).dark { prefs.light = Theme.defaultLight }
+        let dark = Theme.named(prefs.dark)
+        prefs.dark = dark.dark ? dark.name : Theme.defaultDark
         prefs.favorites.formIntersection(Theme.catalog.map(\.name))
         return prefs
     }

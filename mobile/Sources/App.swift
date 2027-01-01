@@ -8,7 +8,7 @@ struct KakuMobile: App {
         WindowGroup {
             TerminalHome()
                 .environmentObject(app)
-                .preferredColorScheme(app.theme.scheme)
+                .preferredColorScheme(app.appearance.followSystem ? nil : app.theme.scheme)
                 .tint(app.theme.accent)
         }
     }

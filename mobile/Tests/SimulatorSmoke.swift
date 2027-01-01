@@ -67,7 +67,7 @@ extension Workspace {
         }
         if env["CHECK_APPEARANCE"] == "1" {
             await pause(750)
-            guard theme.name == "Tokyo Night", appearance.favorites.contains("Kaku Light"),
+            guard theme.name == "Tokyo Night", !appearance.followSystem, appearance.favorites.contains("Kaku Light"),
                   appearance.light == "Kaku Light", matchesTheme(console),
                   settings.layout == .custom, settings.custom.first == "^R", settings.snippets.first?.text == "echo test",
                   spaces.count == 1, spaces[0].members.count == 2, spaces[0].panes.ids.count == 2
@@ -106,33 +106,46 @@ extension Workspace {
         guard invalidSymbols.isEmpty else { mark("Settings icons failed " + String(describing: invalidSymbols)); return }
         await pause(900)
         guard status == "Off", autoConnectTailscale, login == nil else { mark("Fresh launch failed"); return }
-        guard theme.name == "Kaku Dark", Theme.catalog.count == 1005,
-              Set(Theme.catalog.map(\.name)).count == Theme.catalog.count,
+        guard let scene = console.window?.windowScene else { mark("Scene missing"); return }
+        let expected = scene.traitCollection.userInterfaceStyle == .light ? "Tokyo Night Day" : "Tokyo Night"
+        guard theme.name == expected, matchesTheme(console), appearance.followSystem,
+              appearance.dark == "Tokyo Night", appearance.light == "Tokyo Night Day",
+              Theme.catalog.prefix(2).map(\.name) == ["Tokyo Night", "Tokyo Night Day"],
+              Theme.catalog.count == 1005, Set(Theme.catalog.map(\.name)).count == Theme.catalog.count,
               Theme.catalog.allSatisfy({ $0.ansi.count == 16 }),
-              Theme.named("Unknown preset").name == "Kaku Dark" else { mark("Theme catalog failed"); return }
+              Theme.named("Unknown preset").name == "Tokyo Night",
+              checkThemePreferences() else { mark("Theme catalog or defaults failed " + theme.name); return }
         changeAppearance { $0.favorites = ["Kaku Light", "Tokyo Night"] }
         let favorites = appearance.favorites
-        guard ThemePanel.Filter.saved.matches("", favorites: favorites).map(\.name) == ["Kaku Light", "Tokyo Night"],
+        guard ThemePanel.Filter.saved.matches("", favorites: favorites).map(\.name) == ["Tokyo Night", "Kaku Light"],
               ThemePanel.Filter.light.matches(" KAKU ", favorites: favorites).map(\.name) == ["Kaku Light"],
               ThemePanel.Filter.dark.matches("tokyo night", favorites: favorites).contains(where: { $0.name == "Tokyo Night" }),
               ThemePanel.Filter.all.matches("not-a-real-theme", favorites: favorites).isEmpty
         else { mark("Theme filtering failed");return }
+        scene.traitOverrides.userInterfaceStyle = .dark
+        guard await waitFor({ self.theme.name == "Tokyo Night" && matchesTheme(self.console) })
+        else { mark("Auto dark failed " + theme.name); return }
         sheet = .themes
         await shot("Themes")
-        changeAppearance { $0.choose(Theme.named("Kaku Light")) }
+        scene.traitOverrides.userInterfaceStyle = .light
+        guard await waitFor({ self.theme.name == "Tokyo Night Day" && matchesTheme(self.console) })
+        else { mark("Auto light failed " + theme.name); return }
         await shot("ThemesLight")
         sheet = nil
         await shot("Light")
-        guard matchesTheme(console) else { mark("Light colors failed"); return }
-        if let scene = console.window?.windowScene {
-            changeAppearance { $0.followSystem = true }
-            scene.traitOverrides.userInterfaceStyle = .dark
-            guard await waitFor({ self.theme.name == "Kaku Dark" }) else { mark("Auto dark failed " + String(describing: scene.traitCollection.userInterfaceStyle.rawValue) + " " + theme.name); return }
-            scene.traitOverrides.userInterfaceStyle = .light
-            guard await waitFor({ self.theme.name == "Kaku Light" }) else { mark("Auto light failed " + String(describing: scene.traitCollection.userInterfaceStyle.rawValue) + " " + theme.name); return }
-            scene.traitOverrides.userInterfaceStyle = .unspecified
-        } else { mark("Scene missing");return }
-        changeAppearance { $0.choose(Theme.named("Kaku Dark")) }
+        // SwiftUI owns the scene override while a fixed theme is active. Restore
+        // the simulator's actual appearance before testing the switch back.
+        scene.traitOverrides.remove(UITraitUserInterfaceStyle.self)
+        guard await waitFor({ self.theme.name == expected }) else { mark("Restore system appearance failed"); return }
+        let fixed = expected == "Tokyo Night" ? "Tokyo Night Day" : "Tokyo Night"
+        changeAppearance { $0.choose(Theme.named(fixed)) }
+        guard await waitFor({ scene.traitCollection.userInterfaceStyle == (fixed == "Tokyo Night" ? .dark : .light) }),
+              !appearance.followSystem, theme.name == fixed, matchesTheme(console)
+        else { mark("Fixed theme failed"); return }
+        changeAppearance { $0.followSystem = true }
+        guard await waitFor({ self.theme.name == expected && matchesTheme(self.console) })
+        else { mark("Resume automatic theme failed " + theme.name); return }
+        changeAppearance { $0.choose(Theme.named("Tokyo Night")) }
         terminal.send(txt: "echo 本地测试\r")
         terminal.send(txt: "help\r")
         await pause(500)
@@ -196,9 +209,9 @@ extension Workspace {
         settings.snippets = [.init(label: "Test", text: "echo test")]
         TerminalCommand.settings.perform(in: self)
         await shot("Settings")
-        changeAppearance { $0.choose(Theme.named("Kaku Light")) }
+        changeAppearance { $0.choose(Theme.named("Tokyo Night Day")) }
         await shot("SettingsLight")
-        changeAppearance { $0.choose(Theme.named("Kaku Dark")) }
+        changeAppearance { $0.choose(Theme.named("Tokyo Night")) }
         TerminalCommand.palette.perform(in: self)
         await shot("Palette")
         sheet = nil
@@ -396,8 +409,17 @@ extension Workspace {
         let secondID = second.attempt
         let terminals = [console, first.terminal, second.terminal]
         let contents = terminals.map(screen)
-        changeAppearance { $0.choose(Theme.named("Kaku Light")) }
+        changeAppearance { $0.followSystem = true }
+        guard await waitFor({ self.theme.name == expected }) else { mark("Auto sessions failed"); return }
+        scene.traitOverrides.userInterfaceStyle = .light
+        guard await waitFor({ self.theme.name == "Tokyo Night Day" && terminals.allSatisfy(matchesTheme) })
+        else { mark("Light sessions failed"); return }
         await shot("LightSessions")
+        scene.traitOverrides.userInterfaceStyle = .dark
+        guard await waitFor({ self.theme.name == "Tokyo Night" && terminals.allSatisfy(matchesTheme) })
+        else { mark("Dark sessions failed"); return }
+        scene.traitOverrides.remove(UITraitUserInterfaceStyle.self)
+        changeAppearance { $0.choose(Theme.named("Kaku Light")) }
         changeAppearance { $0.choose(Theme.named("Pure Black")) }
         await pause(350)
         guard terminals.allSatisfy(matchesTheme), terminals.map(screen) == contents,
@@ -482,6 +504,24 @@ extension Workspace {
 }
 
 extension Workspace {
+    private func checkThemePreferences() -> Bool {
+        let suite = "test.appearance." + UUID().uuidString
+        guard let defaults = UserDefaults(suiteName: suite) else { return false }
+        defer { defaults.removePersistentDomain(forName: suite) }
+        func read(_ json: String) -> ThemePreferences {
+            defaults.set(Data(json.utf8), forKey: "appearance.v1")
+            return ThemePreferences.load(from: defaults)
+        }
+        let old = read(#"{"fixed":"Kaku Light","dark":"Dracula","light":"Kaku Light","followSystem":false,"favorites":["Kaku Dark"]}"#)
+        guard !old.followSystem, old.resolve(.dark).name == "Kaku Light", old.dark == "Dracula",
+              old.light == "Kaku Light", old.favorites == ["Kaku Dark"] else { return false }
+        let custom = read(#"{"fixed":"Kaku Dark","dark":"Kaku Dark","light":"Kaku Light","followSystem":true,"favorites":[]}"#)
+        guard custom.resolve(.dark).name == "Kaku Dark", custom.resolve(.light).name == "Kaku Light" else { return false }
+        let repaired = read(#"{"fixed":"gone","dark":"Kaku Light","light":"gone","followSystem":true,"favorites":["gone","nord"]}"#)
+        return repaired.resolve(.light).name == "Tokyo Night Day" && repaired.resolve(.dark).name == "Tokyo Night" &&
+            repaired.fixed == "Tokyo Night" && repaired.favorites == ["nord"] && read("invalid") == ThemePreferences()
+    }
+
     @MainActor func checkSFTP(_ tab: RemoteTab) async throws {
         var path = "/"
         for name in ["home", "tester", "project"] {

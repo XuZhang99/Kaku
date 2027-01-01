@@ -10,8 +10,8 @@ MOBILE = Path(__file__).resolve().parent.parent
 SOURCE = MOBILE.parent / "config/src/scheme_data.rs"
 OUTPUT = MOBILE / "Resources/Themes.json"
 FEATURED = (
-    "Kaku Dark", "Kaku Light", "Pure Black", "Pure White", "Catppuccin Mocha",
-    "Catppuccin Latte", "Dracula", "nord", "Tokyo Night", "Tokyo Night Day",
+    "Tokyo Night", "Tokyo Night Day", "Kaku Dark", "Kaku Light", "Pure Black", "Pure White",
+    "Catppuccin Mocha", "Catppuccin Latte", "Dracula", "nord",
     "GruvboxDark", "GruvboxLight", "Solarized Dark (Gogh)", "Solarized Light (Gogh)",
 )
 
