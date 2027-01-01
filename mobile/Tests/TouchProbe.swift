@@ -17,7 +17,11 @@ func uiTestWorkspace() -> Workspace {
         ]
         for server in entries { _ = try! store.record(server) }
     }
-    return Workspace()
+    let app = Workspace()
+    if let port = ProcessInfo.processInfo.environment["KAKU_TEST_LOGIN_PORT"].flatMap(Int.init) {
+        app.openSaved(Destination(host: "127.0.0.1", port: port, user: "tester", peer: nil, tmux: "", pin: "test-only"))
+    }
+    return app
 }
 
 struct UITestHome: View {

@@ -1,3 +1,4 @@
+import Network
 import XCTest
 
 @MainActor final class KakuMobileUITests: XCTestCase {
@@ -89,6 +90,47 @@ import XCTest
     }
 
     #if targetEnvironment(simulator)
+    func testPasswordReturn() throws {
+        let password = app.secureTextFields["Password (optional)"]
+        func submitPassword() {
+            password.tap()
+            password.typeText("sample")
+            // On the iOS simulator "\n" generates the keyboardReturnOrEnter press.
+            app.typeKey("\n", modifierFlags: [])
+        }
+
+        tap("New SSH connection")
+        title("New SSH session")
+        submitPassword()
+        title("New SSH session")
+        XCTAssertFalse(app.buttons["Connect"].firstMatch.isEnabled)
+
+        // Stop at the TCP handshake. No external server or credentials are needed.
+        let parameters = NWParameters.tcp
+        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+        let listener = try NWListener(using: parameters)
+        let ready = expectation(description: "Loopback listener ready")
+        let connected = expectation(description: "Return starts one SSH connection")
+        listener.stateUpdateHandler = { if case .ready = $0 { ready.fulfill() } }
+        listener.newConnectionHandler = { connection in
+            connection.cancel()
+            connected.fulfill()
+        }
+        listener.start(queue: .main)
+        defer { listener.cancel() }
+        wait(for: [ready], timeout: 4)
+        let port = try XCTUnwrap(listener.port)
+
+        app.terminate()
+        app.launchEnvironment["KAKU_TEST_LOGIN_PORT"] = String(port.rawValue)
+        app.launch()
+        title("Sign in")
+        XCTAssertTrue(app.buttons["Connect"].firstMatch.isEnabled)
+        submitPassword()
+        wait(for: [connected], timeout: 5)
+        checkSession("tester@127.0.0.1")
+    }
+
     private func openSessionMenu(many: Bool = false) -> XCUIElement {
         app.terminate()
         app.launchArguments = many ? ["--session-menu", "--many-sessions"] : ["--session-menu"]

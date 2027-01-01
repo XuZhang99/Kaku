@@ -84,7 +84,11 @@ struct SSHForm: View {
                         Text("Private key").tag(true)
                     }.pickerStyle(.segmented)
                     if useKey { keyFields }
-                    else { SecureField("Password (optional)", text: $password) }
+                    else {
+                        SecureField("Password (optional)", text: $password)
+                            .submitLabel(.go)
+                            .onSubmit { connect() }
+                    }
                 } header: { Text("Authentication") } footer: {
                     Text(useKey ? "Keys stay in memory unless saved to this device’s Keychain. Passphrases are never saved." :
                             "Leave blank for passwordless SSH. Passwords are held in memory until you close the session.")
@@ -226,7 +230,8 @@ struct SSHForm: View {
     }
 
     private func connect() {
-        guard canConnect else { return }
+        // A second Return during dismissal must not open another session.
+        guard canConnect, app.sheet != nil else { return }
         let target = Destination(host: destination, port: Int(port) ?? 22, user: username, peer: peer,
                                  tmux: tmuxEnabled ? tmux : "", pin: pinned ? previous?.pin ?? "" : "")
         app.connect(target, password: useKey ? "" : password, key: useKey ? key : nil,
