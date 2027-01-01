@@ -74,12 +74,38 @@ final class KakuTerminal: TerminalView, UIGestureRecognizerDelegate {
         else { super.send(source: source, data: data) }
     }
 
+    // Register on the input responder too. A raw-mode TUI (including a
+    // Kitty keyboard client) must not consume the app's Command shortcuts.
+    override var keyCommands: [UIKeyCommand]? {
+        guard let owner, owner.terminal === self, owner.sheet == nil, owner.closing == nil else { return super.keyCommands }
+        return (super.keyCommands ?? []) + HardwareShortcuts.commands(in: owner, action: #selector(runShortcut(_:)))
+    }
+
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        if action == #selector(runShortcut(_:)) {
+            guard let owner else { return false }
+            return owner.terminal === self && owner.sheet == nil && owner.closing == nil
+        }
+        return super.canPerformAction(action, withSender: sender)
+    }
+
+    @objc private func runShortcut(_ item: UIKeyCommand) {
+        guard let owner, owner.terminal === self else { return }
+        HardwareShortcuts.run(item, in: owner)
+    }
+
     override func becomeFirstResponder() -> Bool {
         if let owner {
             owner.focus(self)
             if owner.active != nil && owner.active?.phase != .connected { return false }
         }
         return super.becomeFirstResponder()
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let success = super.resignFirstResponder()
+        if success { owner?.shortcutReceiver?.refresh() }
+        return success
     }
 
     override func selectionChanged(source: Terminal) {

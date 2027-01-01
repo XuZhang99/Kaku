@@ -94,6 +94,7 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
     @Published private(set) var theme: Theme
     @Published private(set) var appearance: ThemePreferences
     private var systemScheme: ColorScheme = .dark
+    weak var shortcutReceiver: ShortcutReceiver.Receiver?
     let console: TerminalView
     var terminal: TerminalView { active?.terminal ?? console }
     var usesTailnet: Bool { sessions.contains { $0.destination.peer != nil } }
@@ -197,6 +198,8 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
         failFiles(tab)
         command("close", tab: tab)
         tab.terminal.terminalDelegate = nil
+        // The display link retains its target even while paused off screen.
+        tab.terminal.updateUiClosed()
         sessions.remove(at: index)
         if hasPanes, panes.ids.contains(tab.id) { removePane(tab.id) }
         else if active === tab { select(sessions.isEmpty ? nil : sessions[min(index, sessions.count - 1)]) }

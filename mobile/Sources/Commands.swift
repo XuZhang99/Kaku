@@ -184,25 +184,83 @@ struct CommandPalette: View {
     }
 }
 
-// Register shortcuts even when the sidebar or a pane header is hidden.
-struct HardwareShortcuts: View {
-    @EnvironmentObject var app: Workspace
-    var body: some View {
-        ZStack {
-            ForEach(TerminalCommand.allCases) { command in
-                if let key = command.shortcut?.first, command.enabled(in: app) {
-                    Button(command.rawValue) { command.perform(in: app) }
-                        .keyboardShortcut(KeyEquivalent(key), modifiers: command.shift ? [.command, .shift] : [.command])
-                }
-            }
-            ForEach(1...9, id: \.self) { number in
-                Button("Session \(number)") {
-                    app.go(to: number == 9 ? app.sessions.count : number - 1)
-                }.keyboardShortcut(KeyEquivalent(Character(String(number))), modifiers: .command)
-            }
-            Button("Larger text") { app.adjustFont(1) }.keyboardShortcut("+", modifiers: .command)
+// Share one command table between the app and SwiftTerm's input responder.
+// Hidden SwiftUI buttons would also appear in VoiceOver's action list.
+enum HardwareShortcuts {
+    static func commands(in owner: Workspace, action: Selector) -> [UIKeyCommand] {
+        var items: [UIKeyCommand] = []
+        func register(_ key: String, title: String, shifted: Bool = false) {
+            let item = UIKeyCommand(input: key, modifierFlags: shifted ? [.command, .shift] : .command, action: action)
+            item.discoverabilityTitle = title
+            item.wantsPriorityOverSystemBehavior = true
+            items.append(item)
         }
-        .frame(width: 0, height: 0).clipped().accessibilityHidden(true).allowsHitTesting(false)
-        .disabled(app.sheet != nil || app.closing != nil)
+        for command in TerminalCommand.allCases where command.enabled(in: owner) {
+            if let key = command.shortcut { register(key, title: command.rawValue, shifted: command.shift) }
+        }
+        register("+", title: "Larger text")
+        for number in 1...9 { register(String(number), title: "Session \(number)") }
+        return items
+    }
+
+    static func run(_ item: UIKeyCommand, in owner: Workspace) {
+        guard owner.sheet == nil, owner.closing == nil, let input = item.input else { return }
+        if let number = Int(input), (1...9).contains(number) {
+            owner.go(to: number == 9 ? owner.sessions.count : number - 1)
+        } else if input == "+" { owner.adjustFont(1) }
+        else if let action = TerminalCommand.allCases.first(where: {
+            $0.shortcut == input.lowercased() && $0.shift == item.modifierFlags.contains(.shift)
+        }) { action.perform(in: owner) }
+    }
+}
+
+// Keep Command shortcuts available with the terminal keyboard dismissed.
+// This responder has no text input of its own and yields to the active pane.
+struct ShortcutReceiver: UIViewRepresentable {
+    let owner: Workspace
+    let enabled: Bool
+
+    final class Receiver: UIView {
+        weak var owner: Workspace?
+        var enabled = false
+        override var canBecomeFirstResponder: Bool {
+            guard let owner else { return false }
+            return enabled && window != nil && owner.sheet == nil && owner.closing == nil &&
+                !owner.searching && !owner.terminal.isFirstResponder
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            refresh()
+        }
+
+        func refresh() {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, !isFirstResponder, canBecomeFirstResponder else { return }
+                _ = becomeFirstResponder()
+            }
+        }
+
+        override var keyCommands: [UIKeyCommand]? {
+            guard canBecomeFirstResponder, let owner else { return nil }
+            return HardwareShortcuts.commands(in: owner, action: #selector(runAppShortcut(_:)))
+        }
+
+        @objc private func runAppShortcut(_ item: UIKeyCommand) {
+            if canBecomeFirstResponder, let owner { HardwareShortcuts.run(item, in: owner) }
+        }
+    }
+
+    func makeUIView(context: Context) -> Receiver {
+        let receiver = Receiver()
+        receiver.owner = owner
+        owner.shortcutReceiver = receiver
+        return receiver
+    }
+
+    func updateUIView(_ view: Receiver, context: Context) {
+        view.enabled = enabled
+        if enabled && !view.isFirstResponder { view.refresh() }
+        if !enabled && view.isFirstResponder { _ = view.resignFirstResponder() }
     }
 }
