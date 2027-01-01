@@ -150,6 +150,8 @@ The simulator harness builds a throwaway bundle, uses local Tailscale control, D
 
 The suite checks the outline symbols and captures Settings in light and dark mode. It captures Tailscale while disconnected, at a simulated sign-in prompt and on a connected test network. It checks failed sign-in and one-time login, encrypted key references, redaction, persistence across process restarts, fresh sign-in from saved servers and removal while connected. It also exercises keyboard command dispatch with and without terminal focus, wrapped paths after wide characters, settings and search, pane geometry, workspace recovery, the OSC 7501 query before DA1, SFTP transfers and conflicts, diff retrieval and shell exit markers. The network tests include a temporary local Git repository.
 
+The simulator also compares the scrolling row layers with a full Core Graphics render. It checks box drawing, emoji, mixed scripts, color changes and row reuse after a terminal scroll.
+
 Browser tests use a local pseudo-terminal with stub CLIs, a fixed SSH exchange and a test-only iOS URL handler. They check forwarded requests, tap delivery with mouse tracking enabled, cancellation, URL validation and cleanup without opening external websites.
 
 ## Attribution

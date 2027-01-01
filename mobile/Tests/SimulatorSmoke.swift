@@ -109,6 +109,7 @@ extension Workspace {
         await pause(900)
         guard status == "Off", autoConnectTailscale, login == nil else { mark("Fresh launch failed"); return }
         guard let scene = console.window?.windowScene else { mark("Scene missing"); return }
+        guard await console.checkRowRendering() else { mark("Row rendering failed"); return }
         let expected = scene.traitCollection.userInterfaceStyle == .light ? "Tokyo Night Day" : "Tokyo Night"
         guard theme.name == expected, matchesTheme(console), appearance.followSystem,
               appearance.dark == "Tokyo Night", appearance.light == "Tokyo Night Day",

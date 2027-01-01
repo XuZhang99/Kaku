@@ -6,6 +6,9 @@ import UIKit
 @MainActor
 final class TerminalRows {
     private final class Row: UIView {
+        // Font fallbacks and box strokes can extend beyond a cell. Paint
+        // those edges over the adjacent row, as the continuous renderer does.
+        static let overhang: CGFloat = 1
         var index = 0
         var line: BufferLine?
         var generation: UInt64 = 0
@@ -15,15 +18,18 @@ final class TerminalRows {
             super.init(frame: frame)
             isUserInteractionEnabled = false
             isAccessibilityElement = false
-            isOpaque = true
+            isOpaque = false
         }
 
         required init?(coder: NSCoder) { nil }
 
         override func draw(_ rect: CGRect) {
             guard let view = superview as? TerminalView, let context = UIGraphicsGetCurrentContext() else { return }
+            // Composite the body against its real background, leaving just
+            // the overlap transparent so adjacent glyphs can meet.
             view.effectiveNativeBackgroundColor.setFill()
-            context.fill(rect)
+            context.fill(bounds.insetBy(dx: 0, dy: 2 * Self.overhang))
+            context.translateBy(x: 0, y: Self.overhang)
             context.scaleBy(x: 1, y: -1)
             context.translateBy(x: 0, y: -view.frame.height)
             view.drawTerminalContents(dirtyRect: bounds, context: context, bufferOffset: index, onlyRow: index)
@@ -111,7 +117,11 @@ final class TerminalRows {
             row.index = index
             row.line = line
             row.generation = line.generation
-            row.frame = CGRect(x: 0, y: CGFloat(index) * height, width: bounds.width, height: height)
+            // Later rows paint last. Keep the whole stack below UIKit's
+            // cursor and scroll indicators, regardless of layer reuse order.
+            row.layer.zPosition = -1 / CGFloat(index + 1)
+            row.frame = CGRect(x: 0, y: CGFloat(index) * height - Row.overhang,
+                               width: bounds.width, height: height + 2 * Row.overhang)
             keep[index] = row
         }
         for (index, line, pixels) in pending {
