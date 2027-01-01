@@ -122,7 +122,7 @@ struct ThemePanel: View {
             }
         })) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Follow system").font(.subheadline.weight(.semibold))
+                Label("Follow system", setting: .systemAppearance).font(.subheadline.weight(.semibold))
                 HStack(spacing: 12) {
                     Label(app.appearance.light, systemImage: "sun.max")
                     Label(app.appearance.dark, systemImage: "moon")

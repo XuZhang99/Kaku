@@ -112,7 +112,7 @@ struct ActivityPreferences: View {
     @State private var requesting = false
     var body: some View {
         Section {
-            Toggle("Local notifications", isOn: Binding(get: { app.agentAlerts }, set: { enabled in
+            Toggle(isOn: Binding(get: { app.agentAlerts }, set: { enabled in
                 let center = UNUserNotificationCenter.current()
                 if enabled {
                     requesting = true
@@ -127,9 +127,10 @@ struct ActivityPreferences: View {
                     center.removeAllPendingNotificationRequests()
                     center.removeAllDeliveredNotifications()
                 }
-            })).disabled(requesting)
+            })) { Label("Local notifications", setting: .notifications) }
+            .disabled(requesting)
             if denied, let url = URL(string: UIApplication.openSettingsURLString) {
-                Link("Allow notifications in Settings", destination: url)
+                Link(destination: url) { Label("Allow notifications in Settings", setting: .settings) }
             }
         } header: { Text("Activity alerts") } footer: {
             Text("Alerts use generic text when a task finishes, stops or asks for input. Kaku can receive updates only while iOS allows it to run. A remote program or tmux must pass status signals through. Screen-based estimates may be incomplete.")

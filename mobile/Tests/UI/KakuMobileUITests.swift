@@ -149,6 +149,54 @@ import XCTest
         XCTAssertFalse(app.buttons["server.direct"].exists)
     }
 
+    func testSettingsRows() {
+        func save(_ name: String) {
+            let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            attachment.name = name
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+        if app.buttons["sidebar.settings"].exists { tap("sidebar.settings") }
+        else { tap("Switch sessions"); tap("Settings") }
+        title("Settings")
+        save("Preferences-main")
+        let copy = app.switches["Copy on selection"].firstMatch
+        XCTAssertTrue(copy.waitForExistence(timeout: 5))
+        let value = copy.value as? String
+        let knob = copy.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5))
+        knob.tap()
+        XCTAssertNotEqual(copy.value as? String, value)
+        knob.tap()
+        XCTAssertEqual(copy.value as? String, value)
+        tap("Font & cursor")
+        title("Font & cursor")
+        XCTAssertTrue(app.buttons["Reset text size"].waitForExistence(timeout: 3))
+        save("Preferences-font")
+        app.navigationBars["Font & cursor"].buttons.firstMatch.tap()
+        title("Settings")
+        let shortcuts = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Shortcut bar'")).firstMatch
+        XCTAssertTrue(shortcuts.waitForExistence(timeout: 5))
+        shortcuts.tap()
+        title("Shortcut bar")
+        XCTAssertTrue(app.textFields["Button label"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.textFields["Text to insert"].exists)
+        XCTAssertFalse(app.buttons["Add snippet"].isEnabled)
+        save("Preferences-keyboard")
+        app.navigationBars["Shortcut bar"].buttons.firstMatch.tap()
+        title("Settings")
+        let ssh = app.buttons["SSH & tmux"].firstMatch
+        for _ in 0..<3 {
+            if ssh.exists && ssh.isHittable { break }
+            app.swipeUp()
+        }
+        XCTAssertTrue(ssh.isHittable)
+        save("Preferences-connections")
+        ssh.tap()
+        title("SSH & tmux")
+        XCTAssertTrue(app.steppers.firstMatch.waitForExistence(timeout: 4))
+        save("Preferences-ssh")
+    }
+
     func testAutoConnectTailscale() {
         func openSettings() -> XCUIElement {
             if app.buttons["sidebar.settings"].exists {

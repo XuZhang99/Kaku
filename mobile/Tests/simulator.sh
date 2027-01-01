@@ -60,7 +60,7 @@ for i in {1..220}; do
         last="$result"
         if [[ -n "${KAKU_SCREENSHOTS:-}" ]]; then
             case "$result" in
-                Themes|ThemesLight|Light|Local|Settings|Palette|Tailscale|SSH|SavedServers|NewSession|Files|Preview|Upload|Diff|Sessions|LightSessions|Agent|Activity|Connected|Split|Stacked|Workspaces)
+                Themes|ThemesLight|Light|Local|Settings|SettingsLight|Palette|Tailscale|SSH|SavedServers|NewSession|Files|Preview|Upload|Diff|Sessions|LightSessions|Agent|Activity|Connected|Split|Stacked|Workspaces)
                     xcrun simctl io "$device" screenshot "$KAKU_SCREENSHOTS-$result.png" ;;
             esac
         fi

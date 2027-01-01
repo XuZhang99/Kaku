@@ -97,52 +97,74 @@ struct SettingsPanel: View {
                 Section("Appearance") {
                     Button { app.sheet = .themes } label: {
                         HStack {
-                            Label("Themes", systemImage: "paintpalette")
+                            Label("Themes", setting: .themes)
                             Spacer()
                             Text(app.theme.name).foregroundStyle(.secondary).lineLimit(1)
-                        }
-                    }
+                        }.contentShape(Rectangle())
+                    }.buttonStyle(.plain)
                     AppIconLink()
-                    NavigationLink { DisplayPreferences() } label: { Label("Font & cursor", systemImage: "textformat.size") }
+                    NavigationLink { DisplayPreferences() } label: { Label("Font & cursor", setting: .fontSize) }
                 }.listRowBackground(app.theme.surface)
                 Section("Terminal") {
-                    Picker("Scrollback", selection: $app.settings.scrollback) {
+                    Picker(selection: $app.settings.scrollback) {
                         ForEach([500, 1000, 5000, 10000, 20000, 50000], id: \.self) { Text("\($0.formatted()) lines").tag($0) }
+                    } label: { Label("Scrollback", setting: .scrollback) }
+                    // Rebuild the menu’s cached tint when the appearance changes.
+                    .id(app.theme.name)
+                    Toggle(isOn: $app.settings.openLinks) {
+                        Label("Open links & paths", setting: .link)
                     }
-                    Toggle("Open links & paths", isOn: $app.settings.openLinks)
-                    Toggle("Copy on selection", isOn: $app.settings.copySelection)
-                    Toggle("Mouse reporting to apps", isOn: $app.settings.allowMouse)
+                    Toggle(isOn: $app.settings.copySelection) {
+                        Label("Copy on selection", setting: .copy)
+                    }
+                    Toggle(isOn: $app.settings.allowMouse) {
+                        Label("Mouse reporting to apps", setting: .mouse)
+                    }
                 }.listRowBackground(app.theme.surface)
                 Section("Keyboard & gestures") {
                     NavigationLink { KeyPreferences() } label: {
-                        Label("Shortcut bar", systemImage: "keyboard")
-                        Spacer()
-                        Text(app.settings.layout.rawValue).foregroundStyle(.secondary)
+                        HStack {
+                            Label("Shortcut bar", setting: .keyboard)
+                            Spacer()
+                            Text(app.settings.layout.rawValue).foregroundStyle(.secondary)
+                        }
                     }
-                    Toggle("Pinch to resize text", isOn: $app.settings.pinch)
-                    Toggle("Two-finger swipe to switch", isOn: $app.settings.swipe)
-                    Toggle("Haptic feedback", isOn: $app.settings.haptics)
+                    Toggle(isOn: $app.settings.pinch) {
+                        Label("Pinch to resize text", setting: .pinch)
+                    }
+                    Toggle(isOn: $app.settings.swipe) {
+                        Label("Two-finger swipe to switch", setting: .swipe)
+                    }
+                    Toggle(isOn: $app.settings.haptics) {
+                        Label("Haptic feedback", setting: .haptics)
+                    }
                 }.listRowBackground(app.theme.surface)
                 ActivityPreferences()
                 Section {
-                    NavigationLink { SSHPreferences() } label: { Label("SSH & tmux", systemImage: "key") }
+                    NavigationLink { SSHPreferences() } label: { Label("SSH & tmux", setting: .ssh) }
                     Button { app.sheet = .network } label: {
                         HStack {
-                            TailnetMark()
-                            Text("Tailscale")
+                            Label {
+                                Text("Tailscale")
+                            } icon: {
+                                TailnetMark().scaleEffect(0.8).settingsTile(.gray)
+                            }
                             Spacer()
                             Text(app.status).foregroundStyle(.secondary)
-                        }
-                    }
-                    Toggle("Auto-connect Tailscale", isOn: $app.autoConnectTailscale)
-                        .accessibilityIdentifier("settings.autoConnectTailscale")
+                        }.contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                    Toggle(isOn: $app.autoConnectTailscale) {
+                        Label("Auto-connect Tailscale", setting: .autoConnect)
+                    }.accessibilityIdentifier("settings.autoConnectTailscale")
                 } header: {
                     Text("Connections")
                 } footer: {
                     Text("Reconnect to Tailscale when Kaku launches after you’ve signed in. Turning this off keeps the current connection open.")
                 }.listRowBackground(app.theme.surface)
                 Section {
-                    Button("Reset terminal settings", role: .destructive) { confirmReset = true }
+                    Button(role: .destructive) { confirmReset = true } label: {
+                        Label("Reset terminal settings", setting: .reset)
+                    }
                 } footer: {
                     Text("Kaku Mobile \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")")
                 }.listRowBackground(app.theme.surface)
@@ -154,6 +176,8 @@ struct SettingsPanel: View {
                 Button("Reset", role: .destructive) { app.settings = TerminalPreferences() }
             }
         }
+        .tint(app.theme.accent)
+        .preferredColorScheme(app.theme.scheme)
     }
 }
 
@@ -172,15 +196,21 @@ private struct DisplayPreferences: View {
                 .padding(.vertical, 8).foregroundStyle(app.theme.text)
             }.listRowBackground(app.theme.base)
             Section {
-                Picker("Font", selection: $app.settings.face) {
+                Picker(selection: $app.settings.face) {
                     ForEach(TerminalPreferences.FontFace.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                } label: { Label("Font", setting: .font) }
+                .id(app.theme.name)
+                Stepper(value: $app.settings.fontSize, in: 9...32) {
+                    Label("Size  \(app.settings.fontSize) pt", setting: .fontSize)
                 }
-                Stepper("Size  \(app.settings.fontSize) pt", value: $app.settings.fontSize, in: 9...32)
-                Stepper("Line spacing  \(app.settings.spacing)%", value: $app.settings.spacing, in: 100...180, step: 5)
-                Picker("Cursor", selection: $app.settings.cursor) {
+                Stepper(value: $app.settings.spacing, in: 100...180, step: 5) {
+                    Label("Line spacing  \(app.settings.spacing)%", setting: .spacing)
+                }
+                Picker(selection: $app.settings.cursor) {
                     ForEach(CursorStyle.allCases, id: \.tagName) { Text($0.displayName).tag($0.tagName) }
-                }
-                Button("Reset text size") { app.adjustFont(0) }
+                } label: { Label("Cursor", setting: .cursor) }
+                .id(app.theme.name)
+                Button { app.adjustFont(0) } label: { Label("Reset text size", setting: .reset) }
             }.listRowBackground(app.theme.surface)
         }
         .scrollContentBackground(.hidden).background(app.theme.base)
@@ -197,43 +227,49 @@ private struct KeyPreferences: View {
     var body: some View {
         Form {
             Section {
-                Picker("Layout", selection: $app.settings.layout) {
+                Picker(selection: $app.settings.layout) {
                     ForEach(TerminalPreferences.KeyLayout.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
+                } label: { Label("Layout", setting: .layout) }
+                .id(app.theme.name)
                 if app.settings.layout != .custom {
-                    Text(app.settings.layout.keys.joined(separator: "  ")).font(.system(.footnote, design: .monospaced))
-                    Button("Customize this layout") {
+                    Label(app.settings.layout.keys.joined(separator: "  "), setting: .keyboard)
+                        .font(.system(.footnote, design: .monospaced))
+                    Button {
                         app.settings.custom = app.settings.layout.keys
                         app.settings.layout = .custom
-                    }
+                    } label: { Label("Customize this layout", setting: .customize) }
                 }
             }.listRowBackground(app.theme.surface)
             if app.settings.layout == .custom {
                 Section {
-                    ForEach(app.settings.custom, id: \.self) { key in Text(key).monospaced() }
+                    ForEach(app.settings.custom, id: \.self) { key in Label(key, setting: .keyboard).monospaced() }
                         .onMove { app.settings.custom.move(fromOffsets: $0, toOffset: $1) }
                         .onDelete { app.settings.custom.remove(atOffsets: $0) }
-                    Menu("Add key", systemImage: "plus") {
+                    Menu {
                         ForEach(TerminalPreferences.availableKeys.filter { !app.settings.custom.contains($0) }, id: \.self) { key in
-                            Button(key) { app.settings.custom.append(key) }
+                            Button(key, systemImage: "keyboard") { app.settings.custom.append(key) }
                         }
-                    }
+                    } label: { Label("Add key", setting: .add) }
                 } header: {
                     HStack { Text("Keys"); Spacer(); EditButton() }
                 }.listRowBackground(app.theme.surface)
             }
             Section {
                 ForEach(app.settings.snippets) { item in
-                    LabeledContent(item.label, value: item.text).lineLimit(2)
+                    LabeledContent {
+                        Text(item.text)
+                    } label: { Label(item.label, setting: .snippet) }
+                    .lineLimit(2)
                 }.onDelete { app.settings.snippets.remove(atOffsets: $0) }
-                TextField("Button label", text: $keyLabel)
-                TextField("Text to insert", text: $snippet)
-                Button("Add snippet") {
+                Label { TextField("Button label", text: $keyLabel) } icon: { SettingsIcon.label }
+                Label { TextField("Text to insert", text: $snippet) } icon: { SettingsIcon.text }
+                Button {
                     app.settings.snippets.append(.init(label: keyLabel, text: snippet))
                     keyLabel = ""
                     snippet = ""
-                }.disabled(keyLabel.trimmingCharacters(in: .whitespaces).isEmpty || keyLabel.count > 16 ||
-                           AgentInput.encode(snippet, bracketed: false) == nil || snippet.count > 512)
+                } label: { Label("Add snippet", setting: .add) }
+                .disabled(keyLabel.trimmingCharacters(in: .whitespaces).isEmpty || keyLabel.count > 16 ||
+                          AgentInput.encode(snippet, bracketed: false) == nil || snippet.count > 512)
             } header: { Text("Text shortcuts") } footer: {
                 Text("These insert text without Return. They are saved in preferences, so keep secrets out of them.")
             }.listRowBackground(app.theme.surface)
@@ -254,22 +290,24 @@ private struct SSHPreferences: View {
     var body: some View {
         Form {
             Section {
-                Stepper("Auto retries   \(app.settings.retries)", value: $app.settings.retries, in: 0...6)
+                Stepper(value: $app.settings.retries, in: 0...6) {
+                    Label("Auto retries   \(app.settings.retries)", setting: .retries)
+                }
             } header: { Text("tmux recovery") } footer: {
                 Text("Unplanned drops only. Set to zero for manual reconnect.")
             }.listRowBackground(app.theme.surface)
             Section("Keychain") {
-                if names.isEmpty { Text("No saved keys").foregroundStyle(.secondary) }
+                if names.isEmpty { Label("No saved keys", setting: .ssh).foregroundStyle(.secondary) }
                 ForEach(names, id: \.self) { name in
-                    Button(name, systemImage: "key") { remove = name }
+                    Button { remove = name } label: { Label(name, setting: .ssh) }
                 }
-                if let error { Text(error).foregroundStyle(app.theme.caution) }
+                if let error { Label(error, setting: .warning).foregroundStyle(app.theme.caution) }
             }.listRowBackground(app.theme.surface)
             Section {
-                if app.saved.isEmpty { Text("No saved servers").foregroundStyle(.secondary) }
+                if app.saved.isEmpty { Label("No saved servers", setting: .server).foregroundStyle(.secondary) }
                 ForEach(app.saved) { item in
                     VStack(alignment: .leading, spacing: 8) {
-                        ServerLabel(server: item)
+                        ServerLabel(server: item, inSettings: true)
                         Text(item.pin).font(.caption.monospaced()).textSelection(.enabled)
                     }
                     .swipeActions(allowsFullSwipe: false) {

@@ -40,13 +40,15 @@ struct AppIconLink: View {
         NavigationLink {
             AppIconPicker(current: $current)
         } label: {
-            Label {
-                Text("App Icon")
-            } icon: {
-                current.image().frame(width: 26, height: 26)
+            HStack {
+                Label {
+                    Text("App Icon")
+                } icon: {
+                    current.image().frame(width: 28, height: 28).accessibilityHidden(true)
+                }
+                Spacer()
+                Text(current.rawValue).foregroundStyle(.secondary)
             }
-            Spacer()
-            Text(current.rawValue).foregroundStyle(.secondary)
         }
         .accessibilityLabel("App Icon")
         .accessibilityValue(current.rawValue)

@@ -11,28 +11,30 @@ struct FileSettings: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Upload folder", text: $value.uploadFolder)
+                    Label { TextField("Upload folder", text: $value.uploadFolder) } icon: { SettingsIcon.upload }
                 } header: { Text("Default upload folder") } footer: {
                     Text("Use ~ for your SSH home. A full host path also works.")
                 }.listRowBackground(app.theme.surface)
                 Section {
-                    TextField("Host folder", text: $value.hostRoot)
-                    TextField("Container folder", text: $value.containerRoot)
+                    Label { TextField("Host folder", text: $value.hostRoot) } icon: { SettingsIcon.folder }
+                    Label { TextField("Container folder", text: $value.containerRoot) } icon: { SettingsIcon.container }
                     if !value.hostRoot.isEmpty && value.valid {
-                        Text(value.hostRoot + " → " + value.containerRoot)
+                        Label(value.hostRoot + " → " + value.containerRoot, setting: .swipe)
                             .font(.caption.monospaced()).foregroundStyle(app.theme.accent)
                     }
-                    Button("Clear mapping") { value.hostRoot = ""; value.containerRoot = "" }
+                    Button { value.hostRoot = ""; value.containerRoot = "" } label: {
+                        Label("Clear mapping", setting: .reset)
+                    }
                 } header: { Text("Container path mapping") } footer: {
                     Text("For an existing shared mount, enter both absolute paths. For example, /home/user/project on SSH can appear as /work inside a container. Inserted paths use the container side. File references are opened on the host side.")
                 }.listRowBackground(app.theme.surface)
                 if !value.favorites.isEmpty {
                     Section("Favorites") {
-                        ForEach(value.favorites, id: \.self) { path in Text(path).font(.footnote.monospaced()) }
+                        ForEach(value.favorites, id: \.self) { path in Label(path, setting: .favorite).font(.footnote.monospaced()) }
                             .onDelete { value.favorites.remove(atOffsets: $0) }
                     }.listRowBackground(app.theme.surface)
                 }
-                if let issue { Text(issue).foregroundStyle(app.theme.caution) }
+                if let issue { Label(issue, setting: .warning).foregroundStyle(app.theme.caution) }
             }
             .navigationTitle("Folders & paths").navigationBarTitleDisplayMode(.inline)
             .textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -47,5 +49,7 @@ struct FileSettings: View {
                 }
             }
         }
+        .tint(app.theme.accent)
+        .preferredColorScheme(app.theme.scheme)
     }
 }

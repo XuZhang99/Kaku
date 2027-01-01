@@ -10,16 +10,16 @@ struct NetworkPanel: View {
             List {
                 Section {
                     HStack(spacing: 13) {
-                        TailnetMark().foregroundStyle(app.theme.accent)
+                        TailnetMark().scaleEffect(0.8).settingsTile(.gray)
                         Text("Kaku Mobile").fontWeight(.medium)
                         Spacer()
                         Text(label).foregroundStyle(app.status == "Running" ? app.theme.positive : Ink.secondary)
                             .font(.subheadline)
                     }.padding(.vertical, 5)
                     if !app.running {
-                        Button("Connect to Tailscale") { app.startNode() }
+                        Button { app.startNode() } label: { Label("Connect to Tailscale", setting: .connect) }
                     } else if let url = app.login {
-                        Link("Sign in with Tailscale", destination: url)
+                        Link(destination: url) { Label("Sign in with Tailscale", setting: .signIn) }
                     } else if app.status != "Running" {
                         HStack { ProgressView(); Text("Waiting for Tailscale").foregroundStyle(.secondary) }
                     }
@@ -28,11 +28,11 @@ struct NetworkPanel: View {
                 }.listRowBackground(app.theme.surface)
                 if app.status == "Running" {
                     Section {
-                        if app.peers.isEmpty { Text("No devices visible").foregroundStyle(.secondary) }
+                        if app.peers.isEmpty { Label("No devices visible", setting: .server).foregroundStyle(.secondary) }
                         ForEach(app.peers) { peer in
                             Button { app.sheet = .ssh(peer) } label: {
                                 HStack {
-                                    Image(systemName: "desktopcomputer").foregroundStyle(app.theme.accent)
+                                    Image(systemName: "desktopcomputer").font(.system(size: 14, weight: .medium)).settingsTile(.blue)
                                     VStack(alignment: .leading) {
                                         Text(peer.name).foregroundStyle(.primary)
                                         Text(peer.ip).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
@@ -50,9 +50,10 @@ struct NetworkPanel: View {
                 }
                 if app.running {
                     Section {
-                        Button("Disconnect", role: .destructive) {
+                        Button(role: .destructive) {
                             if app.usesTailnet { confirmStop = true } else { app.stopNode() }
-                        }.disabled(app.status == "Stopping")
+                        } label: { Label("Disconnect", setting: .disconnect) }
+                        .disabled(app.status == "Stopping")
                     } footer: {
                         Text("Disconnecting keeps this device signed in. To revoke access, remove it from your Tailscale admin console.")
                     }.listRowBackground(app.theme.surface)
@@ -67,6 +68,8 @@ struct NetworkPanel: View {
                 Button("Disconnect", role: .destructive) { app.stopNode() }
             }
         }
+        .tint(app.theme.accent)
+        .preferredColorScheme(app.theme.scheme)
     }
 
     private var label: String {

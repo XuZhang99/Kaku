@@ -100,6 +100,8 @@ extension Workspace {
             return
         }
         mark("Launch")
+        let missingSymbols = SettingsIcon.allCases.filter { UIImage(systemName: $0.rawValue) == nil }
+        guard missingSymbols.isEmpty else { mark("Settings icons failed " + String(describing: missingSymbols)); return }
         await pause(900)
         guard status == "Off", autoConnectTailscale, login == nil else { mark("Fresh launch failed"); return }
         guard theme.name == "Kaku Dark", Theme.catalog.count == 1005,
@@ -192,6 +194,9 @@ extension Workspace {
         settings.snippets = [.init(label: "Test", text: "echo test")]
         TerminalCommand.settings.perform(in: self)
         await shot("Settings")
+        changeAppearance { $0.choose(Theme.named("Kaku Light")) }
+        await shot("SettingsLight")
+        changeAppearance { $0.choose(Theme.named("Kaku Dark")) }
         TerminalCommand.palette.perform(in: self)
         await shot("Palette")
         sheet = nil
