@@ -55,6 +55,8 @@ struct Destination: Codable, Identifiable {
     var agent = AgentInput.codex
     var draft = ""
     let activity = SessionActivity()
+    let assistant = AssistantChat()
+    var comparison: GitComparison?
     var project = SessionProject()
     var keyAlias: String?
     var restoredID: String?

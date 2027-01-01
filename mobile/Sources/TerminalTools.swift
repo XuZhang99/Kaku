@@ -228,6 +228,9 @@ struct SelectionBar: View {
             Button("Copy", systemImage: "doc.on.doc") { app.terminal.copy(nil) }
             if let text = app.terminal.getSelection(), !text.isEmpty {
                 ShareLink(item: text) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel("Share selection")
+                Button("Explain", systemImage: "sparkles") {
+                    app.assistant(.explain, context: text, tab: app.active)
+                }.disabled((app.active?.assistant ?? app.localAssistant).generating)
                 if app.active != nil {
                     Button("Agent", systemImage: "text.bubble") { app.composeSelection() }
                 }
@@ -235,6 +238,7 @@ struct SelectionBar: View {
             Spacer()
             Button("Clear", systemImage: "xmark.circle") { app.terminal.clearSelection() }
                 .labelStyle(.iconOnly).accessibilityLabel("Clear selection")
-        }.font(.subheadline).frame(minHeight: 44).padding(.horizontal, 14).background(app.theme.surface)
+        }.font(.subheadline).lineLimit(1).minimumScaleFactor(0.8)
+            .frame(minHeight: 44).padding(.horizontal, 12).background(app.theme.surface)
     }
 }

@@ -149,6 +149,41 @@ extension Workspace {
             await shot("Upload")
             sheet = nil
             await pause(550)
+            let comparison = try await compare(first, folder: project, scope: .unstaged)
+            guard comparison.text.contains("+    let count: Int"), !comparison.truncated else { mark("Diff failed");return }
+            sheet = .diff(first)
+            await shot("Diff")
+            first.terminal.feed(text: "swiftc Build.swift\r\n\u{1b}]133;C\u{7}error: cannot open Build.swift\r\n\u{1b}]133;D;1\u{7}$ ")
+            guard first.activity.exitCode == 1, let failedOutput = first.activity.lastFailure,
+                  failedOutput.contains("error: cannot open Build.swift") else { mark("Exit capture failed");return }
+            let chat = first.assistant
+            let config = OfflineModel.config
+            let scope = config.scope!
+            let token = UUID().uuidString
+            try saveAssistant(config, key: token, remember: true)
+            defer { try? AssistantVault.remove(scope) }
+            guard try apiToken(for: config) == token, try apiToken(for: AssistantConfig()).isEmpty,
+                  AssistantConfig.load() == config else { mark("Key isolation failed");return }
+            try saveAssistant(config, key: "", remember: false)
+            guard try AssistantVault.token(scope) == nil, try apiToken(for: config) == token else { mark("Transient key failed");return }
+            assistant(.review, context: comparison.attachment, tab: first)
+            guard chat.intent == .review, chat.context == comparison.text, chat.messages.isEmpty,
+                  localAssistant.context.isEmpty else { mark("Diff attachment failed");return }
+            await shot("Draft")
+            chat.prepare(.fix, context: failedOutput + "\napi_key=example-secret")
+            chat.draft = "How can I fix this build?"
+            let request = try chat.review(config: config)
+            guard request.model == "fast-test", !request.included.contains("example-secret") else { mark("Review privacy failed");return }
+            await chat.submit(request, token: "", transport: OfflineModel.transport).value
+            guard !chat.generating, chat.messages.last?.text == OfflineModel.sample,
+                  AssistantBlock.parse(OfflineModel.sample).compactMap(\.command) == ["ls -l Sources/Build.swift"],
+                  AssistantBlock.parse("\u{60}\u{60}\u{60}sh\npwd\nls\n\u{60}\u{60}\u{60}").compactMap(\.command).isEmpty,
+                  localAssistant.messages.isEmpty else { mark("Assistant reply failed " + (chat.problem ?? ""));return }
+            await shot("Assistant")
+            chat.clear()
+            sheet = nil
+            try saveAssistant(AssistantConfig(), key: "", remember: false)
+            await pause(550)
         } catch { mark("SFTP failed " + error.localizedDescription);return }
         terminal.send(txt: "echo kaku\r")
         guard await waitFor({ screen(first.terminal).contains("KAKU-SSH-OK") }) else { mark("Shell failed"); return }

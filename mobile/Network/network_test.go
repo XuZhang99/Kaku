@@ -53,6 +53,17 @@ func serveChannel(ch ssh.Channel, requests <-chan *ssh.Request, files sftp.Handl
 		switch req.Type {
 		case "pty-req", "window-change":
 			req.Reply(true, nil)
+		case "exec":
+			var message struct{ Command string }
+			want, _ := diffCommand("/home/tester/project", "unstaged")
+			if ssh.Unmarshal(req.Payload, &message) != nil || message.Command != want {
+				req.Reply(false, nil)
+				return
+			}
+			req.Reply(true, nil)
+			fmt.Fprint(ch, "diff --git a/Build.swift b/Build.swift\nindex 827ab66..932c0bd 100644\n--- a/Build.swift\n+++ b/Build.swift\n@@ -4,3 +4,3 @@ struct Build {\n     let name: String\n-    let count: String\n+    let count: Int\n     func summary() -> String {\n")
+			ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{0}))
+			return
 		case "subsystem":
 			var message struct{ Name string }
 			if ssh.Unmarshal(req.Payload, &message) != nil || message.Name != "sftp" {

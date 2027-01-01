@@ -59,6 +59,8 @@ struct TerminalHome: View {
             case .files(let tab, let path): FileBrowser(tab: tab, initialPath: path)
             case .preview(let tab, let item): FileEditor(tab: tab, item: item)
             case .upload(let context): UploadPanel(context: context)
+            case .assistant(let tab): AssistantPanel(tab: tab, chat: tab?.assistant ?? app.localAssistant)
+            case .diff(let tab): GitDiff(tab: tab)
             case .activity: ActivityPanel()
             case .spaces: WorkspacePanel()
             case .split(let axis): SplitPicker(axis: axis)
@@ -121,6 +123,7 @@ struct TerminalHome: View {
 
     @ViewBuilder private func actions(_ tab: RemoteTab) -> some View {
         if tab.phase == .connected {
+            Button("Git diff", systemImage: "arrow.left.arrow.right") { app.select(tab); app.show(.diff(tab)) }
             Button("Remote files", systemImage: "folder") { app.select(tab); app.show(.files(tab)) }
             Button("Upload", systemImage: "arrow.up.doc") { app.select(tab); app.show(.upload(UploadContext(tab: tab))) }
         }
@@ -167,6 +170,7 @@ struct TerminalHome: View {
                 }
                 if let tab = app.active { Section { actions(tab) } }
                 Section {
+                    Button("Kaku Assistant", systemImage: "sparkles") { app.assistant(tab: app.active) }
                     Button("Agent activity", systemImage: "waveform") { app.show(.activity) }
                     Button("Find", systemImage: "magnifyingglass") { app.beginSearch() }
                     Button("Settings", systemImage: "gearshape") { app.show(.settings) }
@@ -220,9 +224,11 @@ struct TerminalHome: View {
                 }
                 row("New SSH", icon: "plus") { app.show(.ssh(nil)) }
                 Divider().padding(.vertical, 4)
+                row("Assistant", icon: "sparkles") { app.assistant(tab: app.active) }
                 row("Agent activity", icon: "waveform", subtitle: app.flagged.isEmpty ? nil : "\(app.flagged.count) need attention") { app.show(.activity) }
                 if let tab = app.active, tab.phase == .connected {
                     row("Remote files", icon: "folder") { app.show(.files(tab)) }
+                    row("Git diff", icon: "arrow.left.arrow.right") { app.show(.diff(tab)) }
                 }
                 row("Workspaces", icon: "square.grid.2x2") { app.show(.spaces) }
                 row("Find", icon: "magnifyingglass") { app.beginSearch() }
@@ -281,6 +287,9 @@ struct KeyRow: View {
                         .padding(.horizontal, 9).frame(height: 34).background(app.theme.accent.opacity(0.13), in: RoundedRectangle(cornerRadius: 8))
                 }
             }
+            Button { app.assistant(tab: app.active) } label: {
+                Image(systemName: "sparkles").frame(width: 34, height: 44)
+            }.accessibilityLabel("Kaku Assistant")
             ScrollView(.horizontal) {
                 HStack(spacing: 6) {
                     ForEach(keys, id: \.self) { key in

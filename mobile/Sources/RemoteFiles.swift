@@ -29,6 +29,7 @@ struct FileReply: Decodable {
     let entries: [RemoteItem]?
     let data: Data?
     let bytes, total: Int64?
+    let truncated: Bool?
 }
 
 struct FileIssue: LocalizedError {

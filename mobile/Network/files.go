@@ -44,14 +44,15 @@ type fileEntry struct {
 }
 
 type fileReply struct {
-	ID       string      `json:"id"`
-	Error    string      `json:"error,omitempty"`
-	Path     string      `json:"path,omitempty"`
-	Entries  []fileEntry `json:"entries,omitempty"`
-	Revision string      `json:"revision,omitempty"`
-	Data     []byte      `json:"data,omitempty"`
-	Bytes    int64       `json:"bytes,omitempty"`
-	Total    int64       `json:"total,omitempty"`
+	Truncated bool        `json:"truncated,omitempty"`
+	ID        string      `json:"id"`
+	Error     string      `json:"error,omitempty"`
+	Path      string      `json:"path,omitempty"`
+	Entries   []fileEntry `json:"entries,omitempty"`
+	Revision  string      `json:"revision,omitempty"`
+	Data      []byte      `json:"data,omitempty"`
+	Bytes     int64       `json:"bytes,omitempty"`
+	Total     int64       `json:"total,omitempty"`
 }
 
 // Called under state.Lock. Each operation has a separate SSH channel on the
@@ -134,6 +135,9 @@ func remoteOperation(ctx context.Context, client *ssh.Client, r fileRequest, rep
 	defer stop()
 	if ctx.Err() != nil {
 		return fileReply{}, ctx.Err()
+	}
+	if r.Kind == "diff" {
+		return loadDiff(ctx, session, r)
 	}
 	out, err := session.StdoutPipe()
 	if err != nil {

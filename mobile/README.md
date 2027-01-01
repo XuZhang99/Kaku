@@ -1,4 +1,4 @@
-# Kaku Mobile 0.7
+# Kaku Mobile 0.8
 
 Native SwiftUI and UIKit terminal for iPhone and iPad, targeting iOS and iPadOS 17 or later on arm64. The app embeds SwiftTerm and a Go SSH client with an in-process Tailscale node. It runs independently of the macOS Kaku GUI.
 
@@ -80,6 +80,16 @@ Open **Remote files** (⌘O) on a connected tab. The server must provide SFTP. T
 - Tap a UTF-8 text file up to 512 KB to preview or edit it. Use line numbers to jump. A tapped terminal path opens a confirmation view first. Relative paths use the remote OSC 7 directory, the project folder or the SSH home. The browser skips control characters in filenames and does not preview symbolic links or special files.
 - A save compares the current content to the version opened, preserves ordinary permission bits and uses a sibling temporary file with the SFTP POSIX rename extension. Concurrent modifications after this check are still possible. Replacing an inode may change ownership or extended metadata. Use **Save a copy** when the original changed or atomic replacement is unavailable. After losing a connection, check the destination before retrying.
 
+## Kaku Assistant and Git review
+
+Tap the **sparkles** next to the keyboard or press **⌘L**. In **Settings → Model & API key**, the default [DeepSeek API](https://api-docs.deepseek.com/) uses **deepseek-flash** and Chat Completions. Pick Pro or set a separate chat model to use for Ask, Explain and Review. Command and Fix use the default model. No API key ships with the app. Enter your own key. The default is in memory until app exit. **Remember in Keychain** is optional and scoped to the exact endpoint. Remove the saved key from the same settings page.
+
+- Choose **Command** or start a request in the Assistant composer with **#** to generate a command. Kaku leaves ordinary terminal input alone. Select output and choose **Explain**, or attach the recent screen or last failed command. Failure boundaries and exit codes require the remote shell to emit OSC 133 C and D markers. Without markers, use a selection or the recent screen.
+- **Git diff** runs a fixed Git command in a separate SSH channel when you tap **Load diff**. Select unstaged, staged or changes relative to HEAD. Enter the repository directory on the SSH host. The diff covers tracked files and skips external diffs, text conversion and submodules. Preview is capped at 512 KB. **Review** attaches at most the first 64 KB to an editable draft.
+- **Review** in Assistant shows the destination, model, instructions, question and attachment before you send. Recent chat is opt-in and is never included across endpoints. Automatic masking only catches some credential formats. Review the entire request yourself. Sending can incur provider charges and is subject to that provider’s retention policy.
+- Replies render Markdown and code with theme colors. Review and edit a single-line shell command before inserting it. You still press Return. Interrupted replies cannot be inserted. Stop cancels a request. Chat stays in memory per tab and clears when that tab closes. No terminal command is automatically executed.
+- For custom services, enter an HTTPS API base such as a service root ending in /v1. The selected [Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create/) or [Responses](https://developers.openai.com/api/reference/resources/responses/methods/create/) path is appended once. Both JSON and [streamed replies](https://developers.openai.com/api/docs/guides/streaming-responses) are supported. Redirects are refused. HTTP is restricted to loopback. Model requests use the iOS network, separate from the embedded SSH tailnet.
+
 ## Verification
 
 The network bridge uses Go 1.27.5, tailscale.com v1.106.8 and golang.org/x/crypto v0.59.0. The build disables tsnet log uploads. Test servers and simulator automation are excluded from the production target. Install tmux on the test Mac for full integration coverage.
@@ -95,6 +105,8 @@ xcrun swiftc Sources/PaneTree.swift Tests/PaneTests.swift -o .build/pane-tests
 .build/pane-tests
 xcrun swiftc Sources/ProgramStatus.swift Tests/ProgramStatusTests.swift -o .build/status-tests
 .build/status-tests
+xcrun swiftc Sources/AssistantAPI.swift Sources/AssistantChat.swift Tests/OfflineModel.swift Tests/AssistantTests.swift -o .build/assistant-tests
+.build/assistant-tests
 xcodebuild -project KakuMobile.xcodeproj -scheme KakuMobile -configuration Debug -destination 'generic/platform=iOS Simulator' ARCHS=arm64 -derivedDataPath .build/Simulator build
 xcodebuild -project KakuMobile.xcodeproj -scheme KakuMobile -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -derivedDataPath .build/Device build
 xcrun simctl list devices booted
@@ -102,6 +114,10 @@ Tests/simulator.sh <booted-simulator-UDID>
 ```
 
 The simulator harness builds a throwaway bundle, uses local Tailscale control, DERP and STUN servers, and generates a disposable encrypted SSH key. It verifies light and dark appearance changes, live updates across simultaneous tabs, persisted preferences after relaunch, Keychain operations, simultaneous tailnet and direct connections, shortcut bytes, Chinese multiline paste, session isolation, TCP loss, unchanged tmux pane PID on recovery and a new login through a persisted bookmark. The tmux fixture uses a dedicated socket and a fixed sleep process. Neither fixture executes commands received over SSH. These tests do not contact live AI services or an owner's production tailnet.
+
+The suite also exercises settings and search, pane geometry, workspace recovery, the OSC 7501 query before DA1, SFTP transfers and conflicts, diff retrieval, shell exit markers, key scoping and both Assistant protocols. The network tests include a temporary local Git repository. The standard suite never sends a prompt to a live model.
+
+For an optional **billable** test against DeepSeek, run `Tests/live-deepseek.sh <booted-simulator-UDID>` from an interactive terminal. It prompts for a key without echo, passes it through a one-time FIFO to an isolated simulator bundle and sends one synthetic request for a working-directory command. The command is never executed. The test removes the bundle on exit.
 
 ## Attribution
 
