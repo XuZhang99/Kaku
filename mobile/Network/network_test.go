@@ -1,0 +1,312 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"fmt"
+	"io"
+	"net"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"golang.org/x/crypto/ssh"
+	"tailscale.com/net/netns"
+	"tailscale.com/tailcfg"
+	"tailscale.com/tsnet"
+	"tailscale.com/tstest/integration"
+	"tailscale.com/tstest/integration/testcontrol"
+	"tailscale.com/types/logger"
+)
+
+// Accept only the fixed test exchange. Nothing from this channel is executed.
+func serveFixture(conn net.Conn, config *ssh.ServerConfig) {
+	defer conn.Close()
+	transport, chans, reqs, err := ssh.NewServerConn(conn, config)
+	if err != nil {
+		return
+	}
+	defer transport.Close()
+	go ssh.DiscardRequests(reqs)
+	for opening := range chans {
+		if opening.ChannelType() != "session" {
+			opening.Reject(ssh.UnknownChannelType, "sessions only")
+			continue
+		}
+		ch, requests, err := opening.Accept()
+		if err != nil {
+			return
+		}
+		defer ch.Close()
+		for req := range requests {
+			switch req.Type {
+			case "pty-req", "window-change":
+				req.Reply(true, nil)
+			case "shell":
+				req.Reply(true, nil)
+				fmt.Fprint(ch, "\x1b[32mRemote terminal ready\x1b[0m\r\n$ ")
+				go func() {
+					expect := func(s string) bool {
+						buf := make([]byte, len(s))
+						_, err := io.ReadFull(ch, buf)
+						return err == nil && string(buf) == s
+					}
+					if !expect("echo kaku\r") {
+						return
+					}
+					fmt.Fprint(ch, "echo kaku\r\n\x1b[35mKAKU-SSH-OK\x1b[0m\r\n$ ")
+					if !expect("codex resume") || !expect("claude --continue") {
+						return
+					}
+					fmt.Fprint(ch, "\r\nCLI shortcuts received\r\n\x1b[?2004h")
+					if !expect("\x1b[200~检查测试\n第二行\x1b[201~") || !expect("\x1b[200~/diff\x1b[201~") {
+						return
+					}
+					fmt.Fprint(ch, "Draft received\r\n\x1b[?2004l")
+					if expect("DONE") {
+						fmt.Fprint(ch, "Session intact\r\n$ ")
+					}
+				}()
+			default:
+				req.Reply(false, nil)
+			}
+		}
+	}
+}
+
+func TestTailnet(t *testing.T) {
+	netns.SetEnabled(false)
+	defer netns.SetEnabled(true)
+	control := &testcontrol.Server{DERPMap: integration.RunDERPAndSTUN(t, logger.Discard, "127.0.0.1"), DNSConfig: &tailcfg.DNSConfig{Proxied: true}, MagicDNSDomain: "test.ts.net", Logf: logger.Discard}
+	control.HTTPTestServer = httptest.NewServer(control)
+	defer control.HTTPTestServer.Close()
+	url := control.HTTPTestServer.URL
+	s := &tsnet.Server{Dir: t.TempDir(), Hostname: "build-mac", ControlURL: url, Ephemeral: true, UserLogf: logger.Discard}
+	defer s.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+	status, err := s.Up(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	host := status.TailscaleIPs[0].String()
+	ln, err := s.Listen("tcp", ":2222")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer, err := ssh.NewSignerFromKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := &ssh.ServerConfig{NoClientAuth: true}
+	cfg.AddHostKey(signer)
+	pin := ssh.FingerprintSHA256(signer.PublicKey())
+	var privateKey []byte
+	if os.Getenv("KAKU_SIM_FIXTURE") == "" {
+		cfg, privateKey, pin = fixtureIdentity(t)
+	}
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go serveFixture(conn, cfg)
+		}
+	}()
+	if file := os.Getenv("KAKU_SIM_FIXTURE"); file != "" {
+		port, identity, muxPin := newMuxFixture(t)
+		if err := os.WriteFile(file+".key", identity, 0600); err != nil {
+			t.Fatal(err)
+		}
+		fixture := fmt.Sprintf("%s\n%s\n%s\n%d\n%s\n", url, host, ssh.FingerprintSHA256(signer.PublicKey()), port, muxPin)
+		if err := os.WriteFile(file, []byte(fixture), 0600); err != nil {
+			t.Fatal(err)
+		}
+		for i := 0; i < 600; i++ {
+			if _, err := os.Stat(file); os.IsNotExist(err) {
+				return
+			}
+			time.Sleep(time.Second)
+		}
+		return
+	}
+	t.Setenv("TS_CONTROL_URL", url)
+	handle(request{Action: "start", Dir: t.TempDir()})
+	defer stopAndWait(t)
+	opened, verified := false, false
+	for {
+		select {
+		case e := <-events:
+			switch e.Type {
+			case "network":
+				for _, p := range e.Peers {
+					if !opened && p.IP == host && p.Name == "build-mac" {
+						t.Log("Tailscale peer discovered")
+						opened = true
+						handle(request{Action: "open", ID: "1", User: "tester", Key: privateKey, Passphrase: []byte(testPass), Host: p.IP, Tail: true, Port: 2222, Rows: 24, Cols: 80})
+					}
+				}
+			case "fingerprint":
+				if !strings.HasSuffix(e.Value, pin) {
+					t.Fatal("unexpected host key")
+				}
+				verified = true
+				handle(request{Action: "verify", ID: e.ID, Allow: true})
+			case "ready":
+				if !verified {
+					t.Fatal("SSH ready before verification")
+				}
+				handle(request{Action: "resize", ID: e.ID, Rows: 32, Cols: 120})
+				handle(request{Action: "write", ID: e.ID, Data: []byte("echo kaku\r")})
+			case "output":
+				if bytes.Contains(e.Data, []byte("KAKU-SSH-OK")) {
+					t.Log("Encrypted key authentication and SSH PTY over tsnet verified")
+					return
+				}
+			case "end":
+				t.Fatalf("unexpected close: %s", e.Value)
+			}
+		case <-ctx.Done():
+			t.Fatal("timed out")
+		}
+	}
+}
+
+func TestNoFallback(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	for _, host := range []string{"127.0.0.1", "localhost", "100.100.100.101"} {
+		_, err := dial(context.Background(), nil, request{Tail: true, Host: host, Port: listener.Addr().(*net.TCPAddr).Port, User: "tester"})
+		if err == nil {
+			t.Fatal("unexpected direct dial")
+		}
+	}
+}
+
+func TestLogin(t *testing.T) {
+	control := &testcontrol.Server{RequireAuth: true, DERPMap: integration.RunDERPAndSTUN(t, logger.Discard, "127.0.0.1"), Logf: logger.Discard}
+	control.HTTPTestServer = httptest.NewServer(control)
+	defer control.HTTPTestServer.Close()
+	url := control.HTTPTestServer.URL
+	t.Setenv("TS_CONTROL_URL", url)
+	handle(request{Action: "start", Dir: t.TempDir()})
+	defer stopAndWait(t)
+	approved := false
+	timer := time.NewTimer(30 * time.Second)
+	defer timer.Stop()
+	for {
+		select {
+		case e := <-events:
+			if e.Type != "network" {
+				continue
+			}
+			if !approved && strings.HasPrefix(e.Login, url+"/auth/") {
+				approved = control.CompleteAuth(e.Login)
+			}
+			if e.Value == "Running" {
+				if !approved {
+					t.Fatal("missing interactive login")
+				}
+				return
+			}
+		case <-timer.C:
+			t.Fatal("login timeout")
+		}
+	}
+}
+
+func stopAndWait(t *testing.T) {
+	t.Helper()
+	handle(request{Action: "stop"})
+	timer := time.NewTimer(12 * time.Second)
+	defer timer.Stop()
+	for {
+		select {
+		case e := <-events:
+			if e.Type == "network" && e.Value == "Off" {
+				return
+			}
+		case <-timer.C:
+			t.Fatal("Tailscale failed to stop")
+		}
+	}
+}
+
+func TestDirectPassword(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer, err := ssh.NewSignerFromKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	received := make(chan struct{}, 2)
+	cfg := &ssh.ServerConfig{PasswordCallback: func(m ssh.ConnMetadata, b []byte) (*ssh.Permissions, error) {
+		if m.User() != "tester" || string(b) != "test-only" {
+			return nil, fmt.Errorf("bad test credentials")
+		}
+		received <- struct{}{}
+		return nil, nil
+	}}
+	cfg.AddHostKey(signer)
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go serveFixture(c, cfg)
+		}
+	}()
+	for _, allow := range []bool{false, true} {
+		id := fmt.Sprint("direct-", allow)
+		handle(request{Action: "open", ID: id, User: "tester", Password: "test-only", Host: "127.0.0.1", Port: ln.Addr().(*net.TCPAddr).Port, Rows: 24, Cols: 80})
+		timeout := time.After(10 * time.Second)
+		ready := false
+		done := false
+		for !done {
+			select {
+			case <-timeout:
+				t.Fatal("direct SSH timeout")
+			case e := <-events:
+				if e.ID != id {
+					continue
+				}
+				switch e.Type {
+				case "fingerprint":
+					if !strings.HasSuffix(e.Value, ssh.FingerprintSHA256(signer.PublicKey())) {
+						t.Fatal("unexpected key")
+					}
+					handle(request{Action: "verify", ID: id, Allow: allow})
+				case "ready":
+					ready = true
+					handle(request{Action: "close", ID: id})
+				case "end":
+					done = true
+				}
+			}
+		}
+		if ready != allow || (len(received) > 0) != allow {
+			t.Fatal("host verification did not gate authentication")
+		}
+	}
+}

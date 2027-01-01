@@ -1,0 +1,71 @@
+# Kaku Mobile 0.3
+
+Native SwiftUI and UIKit terminal for iPhone and iPad, targeting iOS and iPadOS 17 or later on arm64. The app embeds SwiftTerm and a Go SSH client with an in-process Tailscale node. It runs independently of the macOS Kaku GUI.
+
+## Run
+
+The **KakuMobile-Xcode.zip** distribution includes KakuNet.xcframework for devices and Apple Silicon simulators. In a **fresh source checkout** without this framework, run `Network/build.sh` from the mobile directory first. The build needs Xcode and Go 1.27.5. Open `KakuMobile.xcodeproj`, select the KakuMobile scheme, choose an iPhone or iPad simulator, and press Run. For a physical device, choose your own signing team and a unique bundle identifier. No signing credentials are included.
+
+The initial Local console implements a small set of commands in the app's Documents folder. Type `help` for the list. It cannot launch a shell, run arbitrary binaries or install packages. Use a remote SSH session to work with development tools.
+
+## Themes
+
+Tap the **palette** in the terminal header or press **⌘,**. Tap a theme to apply it immediately. The preview is an example, and no command is sent to your shell. The default is Kaku Dark. Browse the 1,005 bundled themes offline, search by name, filter by brightness or tap a star to keep a favorite.
+
+- Selecting a theme sets a fixed appearance and remembers it as the latest light or dark choice. For a custom day and night pair, choose one light theme, choose one dark theme, then enable **Follow system**. The two names under the switch show which pair is active. Disabling it keeps the current theme.
+- The same theme is applied to local and remote terminals, including inactive tabs and new sessions. The app updates the foreground, background, cursor, selection, 16 ANSI colors and interface controls without clearing terminal buffers or reconnecting. Applications that send their own RGB colors can still override the terminal defaults.
+- Preferences and favorites are saved on this device. No theme data is fetched at runtime. The palette catalog comes from Kaku’s desktop schemes and retains available author and origin metadata. Mobile adapts interface contrast and selected ANSI entries for SwiftTerm. Desktop Lua overrides and indexed color remaps are outside this catalog.
+
+In the repository, run `python3 Tools/generate_themes.py` from the mobile directory after updating `config/src/scheme_data.rs` and use `--check` to validate the snapshot. This step requires Python 3.11 or later and the desktop sources. The standalone Xcode archive already contains the generated resource.
+
+## Connect and authenticate
+
+1. Tap **+** or press ⌘T for direct SSH. For the embedded network, tap the **nine dots**, choose **Connect to Tailscale**, sign in through the system browser and select a device. Kaku joins as `kaku-mobile`. Device approval and tailnet access rules still apply.
+2. Supply a username and port. Choose **Password** for password login, or leave the field empty for servers accepting passwordless SSH, including appropriately configured Tailscale SSH hosts. Keyboard-interactive, agent forwarding and interactive Tailscale SSH re-authentication are outside this build.
+3. For key authentication select **Private key → Import from Files**. Select a private key, not its .pub companion. The client uses [Go SSH's key parsers](https://pkg.go.dev/golang.org/x/crypto/ssh#ParsePrivateKey), including OpenSSH Ed25519 keys with or without a passphrase and supported PEM keys. File size is limited to 128 KB. Supply the passphrase for an encrypted key. A bad key does not trigger password fallback.
+4. **Save to Keychain** is optional and stores the original key under a name you choose, with [WhenUnlockedThisDeviceOnly](https://developer.apple.com/documentation/security/ksecattraccessiblewhenunlockedthisdeviceonly). To remove a saved key, choose it from Keychain, tap the trash icon and confirm. This leaves the original file and open sessions alone. Kaku does not save passwords or passphrases to disk. An authenticated tab keeps its password or unlocked signer in memory for reconnection until closed. Close the tab to release it.
+5. Verify the displayed SHA-256 fingerprint against a trusted source before tapping **Trust this session**. Retries check the same fingerprint before authenticating. If it changes, independently verify the change with the server owner. After a legitimate rotation, forget the old bookmark and make a new connection.
+
+Only sessions opened from the Tailscale device list or their bookmarks use tsnet. Each attempt rechecks peer membership by IP. There is no direct fallback or system VPN. Direct SSH uses the system network. **Disconnect** closes the Tailscale tabs, keeps direct tabs open and preserves the node identity in protected Application Support storage excluded from backup. Remove the device from the Tailscale admin console to revoke it.
+
+## Sessions and recovery
+
+Use **+** to open additional sessions. The title menu switches sessions, renames a tab locally or closes it. On iPad use the sidebar and long-press for actions. Each terminal has its own SSH transport, output, scrollback, agent choice and draft. Switching tabs leaves the other sessions running. Closing a tab discards its draft and stops any retry.
+
+For long-running work, install [tmux](https://man.openbsd.org/tmux) on the remote host and make it available to noninteractive SSH commands. Enable **Use tmux** and enter a distinct session name for each workspace. Use 1–64 ASCII letters, digits, underscores or hyphens starting with a letter or digit.
+
+- The initial connection runs `tmux new-session -A -s NAME` in a PTY. Reusing a name intentionally joins that existing workspace. Kaku never forcibly detaches other clients.
+- On transport loss, a previously connected tmux tab retries after 1, 2, 4 and 8 seconds in the foreground. A keepalive checks idle transports every 25 seconds and on return to the foreground. iOS may suspend or terminate the app. The remote server must keep tmux running.
+- Reconnection runs `tmux attach-session -t '=NAME'` with the exact name. It does not replay typed commands or create a replacement if the original session vanished. An explicit exit or a failed login does not trigger automatic retries. Use **Reconnect** when a network outage lasts longer. A regular shell reconnect opens a fresh shell.
+- For recovery after an app restart, turn on **Remember destination** before connecting. Tap **+ → Resume tmux**, select the saved target and authenticate again. For tailnet targets, start Tailscale first. Swipe a bookmark to forget it. The protected bookmark file contains the target, username, SSH port, route, tmux name and verified host fingerprint. It contains no passwords, keys, passphrases or transcripts.
+
+## Codex and Claude Code
+
+Install and sign in to the CLI on the remote machine. In the SSH terminal, change to the desired project directory. Open **Agent** or press ⌘J. Choose a CLI and tap a shell command to insert it. Inspect the input and press **Return** yourself. Inside the running CLI use the slash-command section. CLI commands depend on the remote version.
+
+- [Codex CLI](https://learn.chatgpt.com/docs/developer-commands?surface=cli) includes launch, `codex resume`, `codex resume --last`, diff and review shortcuts.
+- [Claude Code](https://code.claude.com/docs/en/cli-reference) includes launch, `claude --resume`, `claude --continue`, context and usage [commands](https://code.claude.com/docs/en/commands).
+- Drafts stay in memory per session when the panel closes. Inserting clears that draft and leaves Return to you. Text is limited to 32 KB. Multiline text requires the terminal's bracketed paste mode. Otherwise join the lines explicitly or continue editing. The touch strip provides Esc, Ctrl+C, arrows, Tab, Shift+Tab, Ctrl and Return. No agent hooks, background agent actions or approval settings are installed.
+
+## Verification
+
+The network bridge uses Go 1.27.5, tailscale.com v1.106.8 and golang.org/x/crypto v0.59.0. The build disables tsnet log uploads. Test servers and simulator automation are excluded from the production target. Install tmux on the test Mac for full integration coverage.
+
+```sh
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+(cd Network && go mod verify && go vet -tags ts_omit_logtail ./... && go test -race -tags ts_omit_logtail -count=1 -v .)
+Network/build.sh
+mkdir -p .build
+xcrun swiftc Sources/LocalShell.swift Tests/LocalShellTests.swift -o .build/local-tests
+.build/local-tests
+xcodebuild -project KakuMobile.xcodeproj -scheme KakuMobile -configuration Debug -destination 'generic/platform=iOS Simulator' ARCHS=arm64 -derivedDataPath .build/Simulator build
+xcodebuild -project KakuMobile.xcodeproj -scheme KakuMobile -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -derivedDataPath .build/Device build
+xcrun simctl list devices booted
+Tests/simulator.sh <booted-simulator-UDID>
+```
+
+The simulator harness builds a throwaway bundle, uses local Tailscale control, DERP and STUN servers, and generates a disposable encrypted SSH key. It verifies light and dark appearance changes, live updates across simultaneous tabs, persisted preferences after relaunch, Keychain operations, simultaneous tailnet and direct connections, shortcut bytes, Chinese multiline paste, session isolation, TCP loss, unchanged tmux pane PID on recovery and a new login through a persisted bookmark. The tmux fixture uses a dedicated socket and a fixed sleep process. Neither fixture executes commands received over SSH. These tests do not contact live AI services or an owner's production tailnet.
+
+## Attribution
+
+Kaku at 02e4f4a5 supplied the desktop palette, icon and JetBrains Mono font. The SwiftTerm integration follows the native approach in Kaku's historical 7fdb6d12 client with a separate transport. Packages/SwiftTerm contains v1.21.0 library sources with a static build identity and a library-only manifest. See Resources/Notices.txt, Resources/NetworkNotices.txt and Packages/SwiftTerm/LICENSE.

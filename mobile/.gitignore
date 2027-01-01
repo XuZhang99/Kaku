@@ -1,0 +1,7 @@
+/KakuNet.xcframework/
+/.build/
+/.smoke.*/
+/Network/.build.*/
+xcuserdata/
+project.xcworkspace/
+.swiftpm/

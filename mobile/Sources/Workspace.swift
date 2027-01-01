@@ -1,0 +1,318 @@
+import SwiftUI
+import SwiftTerm
+import KakuNet
+
+struct Peer: Codable, Identifiable, Equatable {
+    let name: String
+    let ip: String
+    let online: Bool
+    var id: String { ip }
+    enum CodingKeys: String, CodingKey { case name = "Name", ip = "IP", online = "Online" }
+}
+
+private struct Event: Decodable {
+    let type: String
+    let retry: Bool?
+    let id, value, login: String?
+    let data: Data?
+    let peers: [Peer]?
+    enum CodingKeys: String, CodingKey {
+        case retry = "Retry", type = "Type", id = "ID", value = "Value", login = "Login", data = "Data", peers = "Peers"
+    }
+}
+
+struct TerminalSurface: UIViewRepresentable {
+    let terminal: TerminalView
+    func makeUIView(context: Context) -> TerminalView { terminal }
+    func updateUIView(_ uiView: TerminalView, context: Context) {}
+}
+
+final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
+    enum Screen: Identifiable {
+        case network, themes, ssh(Peer?, Destination? = nil), agents(RemoteTab)
+        var id: String {
+            switch self {
+            case .network: return "network"
+            case .themes: return "themes"
+            case .agents(let tab): return tab.id
+            case .ssh(let peer, let saved): return "ssh-" + (saved?.id ?? peer?.ip ?? "direct")
+            }
+        }
+    }
+    @Published var sheet: Screen?
+    @Published var status = "Off"
+    @Published var login: URL?
+    @Published var peers: [Peer] = []
+    @Published private(set) var sessions: [RemoteTab] = []
+    @Published private(set) var active: RemoteTab?
+    @Published private(set) var saved = Destination.load()
+    @Published var control = false
+    @Published var bookmarkError = false
+    private var local = LocalShell(root: URL.documentsDirectory)
+    private var foreground = true
+    @Published private(set) var theme: Theme
+    @Published private(set) var appearance: ThemePreferences
+    private var systemScheme: ColorScheme = .dark
+    let console: TerminalView
+    var terminal: TerminalView { active?.terminal ?? console }
+    var usesTailnet: Bool { sessions.contains { $0.destination.peer != nil } }
+    var running: Bool { status != "Off" && !status.hasPrefix("Could not") }
+
+    override init() {
+        let prefs = ThemePreferences.load()
+        let current = prefs.resolve(.dark)
+        appearance = prefs
+        theme = current
+        console = current.terminal()
+        super.init()
+        console.terminalDelegate = self
+        console.feed(text: local.welcome)
+        // Keep the blocking read off the main thread and apply events in order.
+        DispatchQueue(label: "dev.kaku.net.events").async { [weak self] in
+            while let raw = KakuNext() {
+                let bytes = Data(bytes: raw, count: strlen(raw))
+                free(raw)
+                guard let event = try? JSONDecoder().decode(Event.self, from: bytes) else { continue }
+                DispatchQueue.main.sync { self?.receive(event) }
+            }
+        }
+    }
+
+    func changeAppearance(_ edit: (inout ThemePreferences) -> Void) {
+        var next = appearance
+        edit(&next)
+        guard next != appearance else { return }
+        appearance = next
+        next.save()
+        refreshTheme()
+    }
+
+    func systemChanged(_ scheme: ColorScheme) {
+        systemScheme = scheme
+        refreshTheme()
+    }
+
+    private func refreshTheme() {
+        let next = appearance.resolve(systemScheme)
+        guard next.name != theme.name else { return }
+        theme = next
+        next.apply(to: console)
+        for tab in sessions { next.apply(to: tab.terminal) }
+    }
+
+    private func command(_ action: String, _ values: [String: Any] = [:], tab: RemoteTab? = nil) {
+        var body = values
+        body["Action"] = action
+        body["ID"] = tab?.attempt ?? ""
+        body["Token"] = tab?.id ?? ""
+        guard let bytes = try? JSONSerialization.data(withJSONObject: body) else { return }
+        String(decoding: bytes, as: UTF8.self).withCString { KakuCommand($0) }
+    }
+
+    func startNode() {
+        guard !running else { return }
+        do {
+            var dir = URL.applicationSupportDirectory.appendingPathComponent("Tailnet", isDirectory: true)
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true,
+                attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
+            var v = URLResourceValues()
+            v.isExcludedFromBackup = true
+            try dir.setResourceValues(v)
+            status = "Starting"
+            command("start", ["Dir": dir.path])
+        } catch { status = "Could not prepare storage" }
+    }
+
+    func stopNode() {
+        for tab in sessions where tab.destination.peer != nil { close(tab) }
+        status = "Stopping"
+        login = nil
+        peers = []
+        command("stop")
+    }
+
+    func select(_ tab: RemoteTab?) {
+        guard tab !== active else { return }
+        _ = terminal.resignFirstResponder()
+        control = false
+        active = tab
+    }
+
+    func close(_ tab: RemoteTab) {
+        guard let index = sessions.firstIndex(where: { $0 === tab }) else { return }
+        tab.retry?.cancel()
+        tab.retry = nil
+        command("close", tab: tab)
+        tab.terminal.terminalDelegate = nil
+        sessions.remove(at: index)
+        if active === tab { select(sessions.isEmpty ? nil : sessions[min(index, sessions.count - 1)]) }
+    }
+
+    func forget(_ destination: Destination) {
+        updateBookmarks(saved.filter { $0.id != destination.id })
+    }
+
+    private func updateBookmarks(_ items: [Destination]) {
+        do {
+            try Destination.persist(items)
+            saved = items
+        } catch { bookmarkError = true }
+    }
+
+    func connect(_ destination: Destination, password: String = "", key: Data? = nil,
+                 passphrase: String = "", attach: Bool = false, remember: Bool = false) {
+        let tab = RemoteTab(destination, remember: remember, theme: theme)
+        tab.terminal.terminalDelegate = self
+        sessions.append(tab)
+        sheet = nil
+        select(tab)
+        var body: [String: Any] = ["Host": destination.host, "User": destination.user, "Port": destination.port,
+                                  "Tail": destination.peer != nil, "Tmux": destination.tmux, "Pin": destination.pin,
+                                  "Attach": attach]
+        if let key {
+            body["Key"] = key.base64EncodedString()
+            body["Passphrase"] = Data(passphrase.utf8).base64EncodedString()
+        } else { body["Password"] = password }
+        open(tab, body)
+    }
+
+    private func open(_ tab: RemoteTab, _ options: [String: Any]? = nil) {
+        tab.retry?.cancel()
+        tab.retry = nil
+        tab.phase = options == nil ? .restoring : .connecting
+        if options == nil {
+            // A new PTY must explicitly enable paste and cursor modes.
+            tab.terminal.feed(text: "\u{1b}[?2004l\u{1b}[?1l")
+        }
+        tab.attempt = UUID().uuidString
+        tab.message = ""
+        var body = options ?? [:]
+        let dims = console.getTerminal().getDims()
+        body["Cols"] = dims.cols
+        body["Rows"] = dims.rows
+        command(options == nil ? "resume" : "open", body, tab: tab)
+    }
+
+    func verify(_ tab: RemoteTab, allow: Bool) {
+        guard tab === active, tab.phase == .verify else { return }
+        if !allow { close(tab); return }
+        tab.phase = .authenticating
+        command("verify", ["Allow": true], tab: tab)
+    }
+
+    func reconnect(_ tab: RemoteTab) {
+        guard tab.phase == .closed || tab.phase == .waiting,
+              sessions.contains(where: { $0 === tab }) else { return }
+        if tab.hasLogin {
+            tab.failures = 0
+            open(tab)
+        } else {
+            sheet = .ssh(tab.destination.peer, tab.destination)
+            close(tab)
+        }
+    }
+
+    func foregroundChanged(_ value: Bool) {
+        foreground = value
+        guard value else { return }
+        for tab in sessions {
+            if tab.phase == .connected { command("probe", tab: tab) }
+            if tab.phase == .waiting && tab.retry == nil { schedule(tab) }
+        }
+    }
+
+    private func schedule(_ tab: RemoteTab) {
+        tab.phase = .waiting
+        guard foreground else { return }
+        let delay = 1 << tab.failures
+        tab.retry = Task { @MainActor [weak self, weak tab] in
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            guard let self, let tab, tab.phase == .waiting, !Task.isCancelled else { return }
+            tab.retry = nil
+            guard self.foreground else { return }
+            tab.failures += 1
+            self.open(tab)
+        }
+    }
+
+    private func receive(_ event: Event) {
+        if event.type == "network" {
+            if status == "Stopping", event.value != "Off" { return }
+            status = event.value ?? "Off"
+            peers = event.peers ?? []
+            login = nil
+            if let raw = event.login, let url = URL(string: raw), url.scheme == "https",
+               url.host == "login.tailscale.com", url.user == nil, url.password == nil, url.port == nil {
+                login = url
+            }
+            return
+        }
+        guard let tab = sessions.first(where: { $0.attempt == event.id }) else { return }
+        switch event.type {
+        case "output":
+            if let bytes = event.data { tab.terminal.feed(byteArray: ArraySlice(bytes)) }
+        case "fingerprint":
+            tab.fingerprint = event.value ?? ""
+            tab.phase = .verify
+        case "ready":
+            tab.phase = .connected
+            tab.hasLogin = true
+            tab.connectedAt = Date()
+            tab.destination.pin = event.value ?? ""
+            if tab.remember && !tab.destination.tmux.isEmpty && !tab.destination.pin.isEmpty {
+                let d = tab.destination
+                updateBookmarks([d] + saved.filter { !$0.sameTarget(as: d) })
+                tab.remember = false
+            }
+            let size = tab.terminal.getTerminal().getDims()
+            sizeChanged(source: tab.terminal, newCols: size.cols, newRows: size.rows)
+        case "end":
+            if tab.phase == .connected, Date().timeIntervalSince(tab.connectedAt) > 20 { tab.failures = 0 }
+            tab.message = event.value ?? "Session ended"
+            tab.phase = .closed
+            if tab === active { control = false }
+            _ = tab.terminal.resignFirstResponder()
+            if event.retry == true, !tab.destination.tmux.isEmpty, tab.hasLogin, tab.failures < 4 {
+                schedule(tab)
+            }
+        default: break
+        }
+    }
+
+    func send(source: TerminalView, data: ArraySlice<UInt8>) {
+        var bytes = Data(data)
+        if control && source === terminal {
+            control = false
+            if bytes.count == 1, let b = bytes.first, (64...126).contains(b) { bytes = Data([b & 31]) }
+        }
+        if source === console {
+            let text = local.accept(bytes)
+            if !text.isEmpty { console.feed(text: text) }
+        } else if let tab = sessions.first(where: { $0.terminal === source }), tab.phase == .connected {
+            command("write", ["Data": bytes.base64EncodedString()], tab: tab)
+        }
+    }
+
+    // Treat prompt text as one paste. Never append a Return or pass through
+    // escape sequences. A raw newline could execute a command in a shell.
+    @discardableResult
+    func insert(_ text: String, into tab: RemoteTab) -> Bool {
+        let bracketed = tab.terminal.getTerminal().bracketedPasteMode
+        guard tab === active, tab.phase == .connected,
+              let bytes = AgentInput.encode(text, bracketed: bracketed) else { return false }
+        control = false
+        send(source: tab.terminal, data: bytes[...])
+        return true
+    }
+
+    func sizeChanged(source: TerminalView, newCols: Int, newRows: Int) {
+        guard let tab = sessions.first(where: { $0.terminal === source }),
+              tab.phase == .connected, newCols > 0, newRows > 0 else { return }
+        command("resize", ["Cols": newCols, "Rows": newRows], tab: tab)
+    }
+    func setTerminalTitle(source: TerminalView, title: String) {}
+    func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
+    func scrolled(source: TerminalView, position: Double) {}
+    func requestOpenLink(source: TerminalView, link: String, params: [String: String]) {}
+    func rangeChanged(source: TerminalView, startY: Int, endY: Int) {}
+}

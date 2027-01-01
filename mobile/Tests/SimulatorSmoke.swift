@@ -1,0 +1,177 @@
+// Added only to the disposable simulator bundle by prepare-simulator.sh.
+import SwiftUI
+import SwiftTerm
+
+extension Workspace {
+    @MainActor func smoke() async {
+        let env = ProcessInfo.processInfo.environment
+        guard let url = env["TS_CONTROL_URL"], url.hasPrefix("http://127.0.0.1:"),
+              let address = env["FIXTURE_IP"], let fingerprint = env["FIXTURE_KEY"],
+              let port = Int(env["MUX_PORT"] ?? ""), let muxPin = env["MUX_KEY"] else { return }
+        func mark(_ s: String) {
+            try? s.write(to: URL.documentsDirectory.appendingPathComponent("result.txt"), atomically: true, encoding: .utf8)
+        }
+        func pause(_ ms: UInt64) async { try? await Task.sleep(for: .milliseconds(ms)) }
+        func shot(_ name: String) async {
+            await pause(850)
+            mark(name)
+            await pause(2450)
+        }
+        func waitFor(_ check: () -> Bool) async -> Bool {
+            for _ in 0..<130 {
+                if check() { return true }
+                await pause(150)
+            }
+            return false
+        }
+        func screen(_ term: TerminalView) -> String {
+            let grid = term.getTerminal()
+            return (0..<grid.rows).map { row in
+                grid.getLine(row: row)?.translateToString(trimRight: true, skipNullCellsFollowingWide: true) ?? ""
+            }.joined(separator: "\n")
+        }
+        func matchesTheme(_ view: TerminalView) -> Bool {
+            view.nativeBackgroundColor.isEqual(UIColor(theme.base))
+                && view.nativeForegroundColor.isEqual(UIColor(theme.text))
+        }
+        if env["CHECK_APPEARANCE"] == "1" {
+            await pause(750)
+            guard theme.name == "Tokyo Night", appearance.favorites.contains("Kaku Light"),
+                  appearance.light == "Kaku Light", matchesTheme(console)
+            else { mark("Restored appearance failed " + theme.name); return }
+            mark("RESTORED")
+            return
+        }
+        mark("Launch")
+        await pause(900)
+        guard theme.name == "Kaku Dark", Theme.catalog.count == 1005,
+              Set(Theme.catalog.map(\.name)).count == Theme.catalog.count,
+              Theme.catalog.allSatisfy({ $0.ansi.count == 16 }),
+              Theme.named("Unknown preset").name == "Kaku Dark" else { mark("Theme catalog failed"); return }
+        changeAppearance { $0.favorites = ["Kaku Light", "Tokyo Night"] }
+        let favorites = appearance.favorites
+        guard ThemePanel.Filter.saved.matches("", favorites: favorites).map(\.name) == ["Kaku Light", "Tokyo Night"],
+              ThemePanel.Filter.light.matches(" KAKU ", favorites: favorites).map(\.name) == ["Kaku Light"],
+              ThemePanel.Filter.dark.matches("tokyo night", favorites: favorites).contains(where: { $0.name == "Tokyo Night" }),
+              ThemePanel.Filter.all.matches("not-a-real-theme", favorites: favorites).isEmpty
+        else { mark("Theme filtering failed");return }
+        sheet = .themes
+        await shot("Themes")
+        changeAppearance { $0.choose(Theme.named("Kaku Light")) }
+        await shot("ThemesLight")
+        sheet = nil
+        await shot("Light")
+        guard matchesTheme(console) else { mark("Light colors failed"); return }
+        if let scene = console.window?.windowScene {
+            changeAppearance { $0.followSystem = true }
+            scene.traitOverrides.userInterfaceStyle = .dark
+            guard await waitFor({ self.theme.name == "Kaku Dark" }) else { mark("Auto dark failed " + String(describing: scene.traitCollection.userInterfaceStyle.rawValue) + " " + theme.name); return }
+            scene.traitOverrides.userInterfaceStyle = .light
+            guard await waitFor({ self.theme.name == "Kaku Light" }) else { mark("Auto light failed " + String(describing: scene.traitCollection.userInterfaceStyle.rawValue) + " " + theme.name); return }
+            scene.traitOverrides.userInterfaceStyle = .unspecified
+        } else { mark("Scene missing");return }
+        changeAppearance { $0.choose(Theme.named("Kaku Dark")) }
+        terminal.send(txt: "echo 本地测试\r")
+        terminal.send(txt: "help\r")
+        await pause(500)
+        guard screen(console).contains("Local commands"), screen(console).contains("本地测试") else { mark("Local failed");return }
+        await shot("Local")
+        sheet = .network
+        startNode()
+        guard await waitFor({ self.peers.contains { $0.ip == address } }),
+              let peer = peers.first(where: { $0.ip == address }) else { mark("Peer missing " + status);return }
+        await shot("Tailscale")
+        sheet = .ssh(peer)
+        await shot("SSH")
+        connect(Destination(host: address, port: 2222, user: "tester", peer: peer, tmux: ""))
+        guard let first = active, await waitFor({ first.phase == .verify }),
+              first.fingerprint.hasSuffix(fingerprint) else { mark("Host key failed"); return }
+        verify(first, allow: true)
+        guard await waitFor({ first.phase == .connected && screen(first.terminal).contains("Remote terminal ready") }) else {
+            mark("SSH failed " + first.message);return
+        }
+        terminal.send(txt: "echo kaku\r")
+        guard await waitFor({ screen(first.terminal).contains("KAKU-SSH-OK") }) else { mark("Shell failed"); return }
+        first.draft = "检查测试\n第二行"
+        guard !insert(first.draft, into: first),
+              !insert("\u{1b}[201~\n", into: first),
+              insert(AgentInput.codex.commands[1], into: first),
+              insert(AgentInput.claude.commands[2], into: first),
+              await waitFor({ screen(first.terminal).contains("CLI shortcuts received") && first.terminal.getTerminal().bracketedPasteMode }),
+              insert(first.draft, into: first), insert("/diff", into: first),
+              await waitFor({ screen(first.terminal).contains("Draft received") }) else { mark("Agent input failed");return }
+        mark("Agent input OK")
+        let file = URL.documentsDirectory.appendingPathComponent("disposable.key")
+        let name = UUID().uuidString
+        let identity: Data
+        do {
+            identity = try KeyStore.readFile(file)
+            try FileManager.default.removeItem(at: file)
+            try KeyStore.save(identity, as: name)
+            defer { try? KeyStore.delete(name) }
+            guard KeyStore.names().contains(name), try KeyStore.fetch(name) == identity else { mark("Keychain failed");return }
+            connect(Destination(host: "127.0.0.1", port: port, user: "tester", peer: nil, tmux: "project"),
+                    key: try KeyStore.fetch(name), passphrase: "disposable-fixture-only", remember: true)
+        } catch { mark("Key import failed " + error.localizedDescription);return }
+        guard !KeyStore.names().contains(name), let second = active, second !== first, sessions.count == 2,
+              await waitFor({ second.phase == .verify || second.phase == .closed }),
+              second.fingerprint.hasSuffix(muxPin) else { mark("Key verification failed " + (active?.message ?? "")); return }
+        verify(second, allow: true)
+        guard await waitFor({ screen(second.terminal).contains("START-PID-") }),
+              let line = screen(second.terminal).components(separatedBy: "\n").first(where: { $0.contains("START-PID-") }),
+              let pid = Int(line.components(separatedBy: "START-PID-").last?.trimmingCharacters(in: .whitespaces) ?? ""),
+              let destination = Destination.load().first, destination.pin.hasSuffix(muxPin) else {
+            mark("tmux startup failed " + second.message + " " + String(screen(second.terminal).prefix(180)));return
+        }
+        mark("Keychain and tmux OK")
+        let before = second.attempt
+        terminal.send(txt: "DROP")
+        select(first)
+        first.name = "Build Mac"
+        guard !insert("ignored", into: second), first.draft == "检查测试\n第二行", second.draft.isEmpty else {
+            mark("Session isolation failed"); return
+        }
+        guard await waitFor({ second.attempt != before && second.phase == .connected &&
+                              screen(second.terminal).contains("RESUME-PID-\(pid)") }) else {
+            mark("Recovery failed " + second.message + " " + String(screen(second.terminal).prefix(200)));return
+        }
+        terminal.send(txt: "DONE")
+        guard await waitFor({ screen(first.terminal).contains("Session intact") }),
+              !screen(second.terminal).contains("Session intact"), !screen(first.terminal).contains("RESUME-PID-") else {
+            mark("Isolation failed");return
+        }
+        let firstID = first.attempt
+        let secondID = second.attempt
+        let terminals = [console, first.terminal, second.terminal]
+        let contents = terminals.map(screen)
+        changeAppearance { $0.choose(Theme.named("Kaku Light")) }
+        await shot("LightSessions")
+        changeAppearance { $0.choose(Theme.named("Pure Black")) }
+        await pause(350)
+        guard terminals.allSatisfy(matchesTheme), terminals.map(screen) == contents,
+              first.phase == .connected, second.phase == .connected, first.attempt == firstID,
+              second.attempt == secondID, first.draft == "检查测试\n第二行" else { mark("Live theme switch failed");return }
+        changeAppearance { $0.choose(Theme.named("Tokyo Night")) }
+        await shot("Sessions")
+        first.draft = "Summarize the changes and run the tests."
+        if UIDevice.current.userInterfaceIdiom == .pad { first.agent = .claude }
+        sheet = .agents(first)
+        await shot("Agent")
+        sheet = nil
+        select(second)
+        await shot("Connected")
+        stopNode()
+        guard sessions.count == 1, active === second, second.phase == .connected else { mark("Stop isolation failed"); return }
+        close(second)
+        guard sessions.isEmpty, terminal === console, screen(console).contains("本地测试") else { mark("Close failed");return }
+        connect(destination, key: identity, passphrase: "disposable-fixture-only", attach: true)
+        guard let last = active, await waitFor({ screen(last.terminal).contains("RESUME-PID-\(pid)") }) else {
+            mark("Bookmark failed " + (active?.message ?? ""));return
+        }
+        guard matchesTheme(last.terminal) else { mark("New tab colors failed"); return }
+        close(last)
+        forget(destination)
+        guard Destination.load().isEmpty else { mark("Forget failed"); return }
+        mark("PASS")
+    }
+}

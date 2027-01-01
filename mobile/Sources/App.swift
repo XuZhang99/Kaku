@@ -1,0 +1,266 @@
+import SwiftUI
+
+@main
+struct KakuMobile: App {
+    @StateObject private var app = Workspace()
+
+    var body: some Scene {
+        WindowGroup {
+            TerminalHome()
+                .environmentObject(app)
+                .preferredColorScheme(app.theme.scheme)
+                .tint(app.theme.accent)
+        }
+    }
+}
+
+struct TailnetMark: View {
+    var body: some View {
+        Grid(horizontalSpacing: 3, verticalSpacing: 3) {
+            ForEach(0..<3) { y in
+                GridRow {
+                    ForEach(0..<3) { x in
+                        Circle().frame(width: 5, height: 5)
+                            .opacity(y == 1 || (x == 1 && y == 0) ? 1 : 0.32)
+                    }
+                }
+            }
+        }.accessibilityHidden(true)
+    }
+}
+
+struct TerminalHome: View {
+    @EnvironmentObject var app: Workspace
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var showSidebar = true
+    @State private var closing: RemoteTab?
+    @State private var renaming: RemoteTab?
+    @State private var newName = ""
+
+    var body: some View {
+        GeometryReader { geo in
+            let wide = geo.size.width > 740 && geo.size.height > 520
+            HStack(spacing: 0) {
+                if wide && showSidebar { sidebar.frame(width: 230) }
+                VStack(spacing: 0) {
+                    header(wide: wide)
+                    Divider()
+                    if let tab = app.active, tab.phase != .connected { connectionStatus(tab) }
+                    TerminalSurface(terminal: app.terminal)
+                        .id(ObjectIdentifier(app.terminal))
+                        .allowsHitTesting(app.active == nil || app.active?.phase == .connected || app.active?.phase == .closed)
+                        .padding(.horizontal, 10).padding(.top, 5)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    Divider()
+                    KeyRow().disabled(app.active != nil && app.active?.phase != .connected)
+                }
+            }.background(app.theme.base.ignoresSafeArea())
+        }
+        .sheet(item: $app.sheet) { screen in
+            switch screen {
+            case .network: NetworkPanel()
+            case .themes: ThemePanel()
+            case .ssh(let peer, let destination): SSHForm(peer: peer, previous: destination)
+            case .agents(let tab): AgentPanel(tab: tab)
+            }
+        }
+        .alert("Could not update saved sessions", isPresented: $app.bookmarkError) {
+            Button("OK") {}
+        } message: { Text("Check available storage and try again while the device is unlocked.") }
+        .alert("Rename session", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }),
+               presenting: renaming) { tab in
+            TextField("Session label", text: $newName)
+            Button("Save") { tab.name = String(newName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60)) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in Text("Changes the label in Kaku only.") }
+        .confirmationDialog("Close this SSH session?", isPresented: Binding(get: { closing != nil }, set: { if !$0 { closing = nil } }),
+                            titleVisibility: .visible, presenting: closing) { tab in
+            Button("Close " + tab.title, role: .destructive) { app.close(tab) }
+        } message: { tab in
+            Text(tab.destination.tmux.isEmpty ? "The remote shell will disconnect." : "The remote tmux session can be reattached later.")
+        }
+        .background(SceneAppearance(report: app.systemChanged))
+        .onChange(of: scenePhase) { _, phase in app.foregroundChanged(phase == .active) }
+        .overlay { if scenePhase != .active { app.theme.base.ignoresSafeArea().overlay(Image(systemName: "terminal").font(.largeTitle)) } }
+    }
+
+    private func connectionStatus(_ tab: RemoteTab) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if tab.phase == .verify {
+                Text("Verify SSH host").font(.headline)
+                Text("Check the fingerprint for \(tab.destination.host) on port \(tab.destination.port) with the server owner.")
+                    .font(.subheadline)
+                Text(tab.fingerprint).font(.system(.footnote, design: .monospaced)).textSelection(.enabled)
+                HStack {
+                    Button("Cancel", role: .cancel) { app.verify(tab, allow: false) }
+                    Spacer()
+                    Button("Trust this session") { app.verify(tab, allow: true) }.buttonStyle(.borderedProminent).foregroundStyle(app.theme.onAccent)
+                }
+            } else if tab.phase == .closed || tab.phase == .waiting {
+                Text(tab.message).font(.subheadline)
+                HStack {
+                    if tab.phase == .waiting { Text("Retry \(tab.failures + 1) of 4").font(.caption).foregroundStyle(.secondary) }
+                    Spacer()
+                    Button(tab.hasLogin ? "Reconnect" : "Edit connection") { app.reconnect(tab) }.buttonStyle(.bordered)
+                }
+            } else {
+                HStack { ProgressView(); Text(tab.phase.rawValue).font(.subheadline) }
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading).padding().background(app.theme.surface)
+    }
+
+    @ViewBuilder private func actions(_ tab: RemoteTab) -> some View {
+        Button("Rename", systemImage: "pencil") { newName = tab.title; renaming = tab }
+        Button("Close session", systemImage: "xmark", role: .destructive) { closing = tab }
+    }
+
+    private func header(wide: Bool) -> some View {
+        HStack(spacing: 0) {
+            if wide {
+                Button { showSidebar.toggle() } label: {
+                    Image(systemName: "sidebar.left").frame(width: 46, height: 46)
+                }.accessibilityLabel("Toggle sidebar")
+            }
+            Menu {
+                Section("Sessions") {
+                    Button("Local", systemImage: app.active == nil ? "checkmark" : "terminal") { app.select(nil) }
+                    ForEach(Array(app.sessions.enumerated()), id: \.element.id) { index, tab in
+                        Button { app.select(tab) } label: {
+                            Label("\(index + 1)  \(tab.title)", systemImage: tab === app.active ? "checkmark" : "desktopcomputer")
+                            Text(tab.destination.label + " · " + tab.phase.rawValue)
+                        }
+                    }
+                }
+                if let tab = app.active { Section { actions(tab) } }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: app.active == nil ? "terminal" : "rectangle.on.rectangle")
+                        .foregroundStyle(app.theme.accent)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(app.active?.title ?? "Local").font(.system(.subheadline, design: .monospaced).weight(.semibold))
+                        if let tab = app.active {
+                            Text((tab.title == tab.destination.label ? "SSH · " + String(tab.destination.port) : tab.destination.label) + (tab.destination.tmux.isEmpty ? "" : " · tmux"))
+                                .font(.caption2).foregroundStyle(.secondary)
+                        }
+                    }.lineLimit(1).truncationMode(.middle)
+                    Image(systemName: "chevron.down").font(.caption2.bold()).foregroundStyle(.secondary)
+                }.padding(.leading, wide ? 6 : 16).frame(height: 50)
+            }.accessibilityLabel("Switch sessions")
+            Spacer(minLength: 6)
+            Button {
+                _ = app.terminal.resignFirstResponder()
+                app.sheet = .themes
+            } label: {
+                Image(systemName: "paintpalette").foregroundStyle(app.theme.accent).frame(width: 44, height: 46)
+            }.accessibilityLabel("Themes").keyboardShortcut(",", modifiers: .command)
+            Button { app.sheet = .network } label: {
+                TailnetMark().foregroundStyle(app.status == "Running" ? app.theme.positive : app.theme.accent)
+                    .frame(width: 44, height: 46).contentShape(Rectangle())
+            }.accessibilityLabel("Tailscale")
+            Button { app.sheet = .ssh(nil) } label: {
+                Image(systemName: "plus").frame(width: 44, height: 46)
+            }.accessibilityLabel("New SSH connection").keyboardShortcut("t", modifiers: .command)
+        }
+        .padding(.trailing, 4).foregroundStyle(.primary).background(app.theme.surface)
+    }
+
+    private var sidebar: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 9) {
+                Label("Kaku", systemImage: "terminal.fill").font(.title2.bold()).padding(.vertical, 12)
+                Text("Sessions").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                row("Local", icon: "terminal", selected: app.active == nil) { app.select(nil) }
+                ForEach(app.sessions) { tab in
+                    row(tab.title, icon: tab.destination.tmux.isEmpty ? "desktopcomputer" : "rectangle.on.rectangle",
+                        selected: tab === app.active, subtitle: tab.phase.rawValue) { app.select(tab) }
+                        .contextMenu { actions(tab) }
+                }
+                row("New SSH", icon: "plus") { app.sheet = .ssh(nil) }
+                Divider().padding(.vertical, 4)
+                Button { app.sheet = .network } label: {
+                    HStack {
+                        TailnetMark().foregroundStyle(app.theme.accent)
+                        Text("Tailscale").font(.headline)
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.caption2)
+                    }.padding(.vertical, 6)
+                }
+                Text(app.status).font(.subheadline).foregroundStyle(app.status == "Running" ? app.theme.positive : Ink.secondary)
+                ForEach(app.peers) { peer in
+                    row(peer.name, icon: "desktopcomputer") { app.sheet = .ssh(peer) }
+                }
+            }.padding(18)
+        }.background(app.theme.surface.ignoresSafeArea()).foregroundStyle(.primary)
+    }
+
+    private func row(_ title: String, icon: String, selected: Bool = false, subtitle: String? = nil, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Image(systemName: icon).frame(width: 24).foregroundStyle(app.theme.accent)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.subheadline).lineLimit(1).truncationMode(.middle)
+                    if let subtitle { Text(subtitle).font(.caption2).foregroundStyle(subtitle == "Connected" ? app.theme.positive : Ink.secondary) }
+                }
+                Spacer()
+            }.padding(11).background(selected ? app.theme.selected : Ink.clear, in: RoundedRectangle(cornerRadius: 10))
+        }
+    }
+}
+
+struct KeyRow: View {
+    @EnvironmentObject var app: Workspace
+    private var keys: [String] {
+        app.active == nil ? ["Esc", "Tab", "Ctrl", "^C", "↑", "↓", "←", "→", "/", "-", "|", "~"] :
+                            ["Esc", "^C", "↑", "↓", "Tab", "⇧Tab", "Ctrl", "←", "→", "/", "-", "|", "~"]
+    }
+    private let sequences = ["Esc":"\u{1b}", "Tab":"\t", "⇧Tab":"\u{1b}[Z", "^C":"\u{3}"]
+    private let arrows = ["↑":"A","↓":"B","←":"D","→":"C"]
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Button {
+                let term = app.terminal
+                if term.isFirstResponder { _ = term.resignFirstResponder() } else { _ = term.becomeFirstResponder() }
+            } label: {
+                Image(systemName: "keyboard").font(.title3).frame(width: 43, height: 44)
+            }.accessibilityLabel("Toggle keyboard")
+            if let tab = app.active {
+                Button {
+                    _ = app.terminal.resignFirstResponder()
+                    app.sheet = .agents(tab)
+                } label: {
+                    Label("Agent", systemImage: "text.bubble").font(.subheadline.weight(.medium))
+                        .padding(.horizontal, 9).frame(height: 34).background(app.theme.accent.opacity(0.13), in: RoundedRectangle(cornerRadius: 8))
+                }.keyboardShortcut("j", modifiers: .command)
+            }
+            ScrollView(.horizontal) {
+                HStack(spacing: 6) {
+                    ForEach(keys, id: \.self) { key in
+                        Button {
+                            if key == "Ctrl" { app.control.toggle(); return }
+                            let arrow = arrows[key].map { (app.terminal.getTerminal().applicationCursor ? "\u{1b}O" : "\u{1b}[") + $0 }
+                            app.send(source: app.terminal, data: ArraySlice((arrow ?? sequences[key] ?? key).utf8))
+                        } label: {
+                            Text(key).font(.system(size: 14, weight: .medium, design: .monospaced))
+                                .frame(minWidth: 42, minHeight: 34)
+                                .foregroundStyle(key == "Ctrl" && app.control ? app.theme.onAccent : Ink.primary)
+                                .background(key == "Ctrl" && app.control ? app.theme.accent : app.theme.selected,
+                                            in: RoundedRectangle(cornerRadius: 8))
+                                .frame(height: 44).contentShape(Rectangle())
+                        }
+                    }
+                }
+            }.scrollIndicators(.hidden).fixedSize(horizontal: false, vertical: true)
+            if app.active != nil {
+                Button {
+                    app.control = false
+                    app.send(source: app.terminal, data: [13])
+                } label: {
+                    Image(systemName: "return").font(.body.bold()).foregroundStyle(app.theme.onAccent)
+                        .frame(width: 43, height: 34).background(app.theme.accent, in: RoundedRectangle(cornerRadius: 8))
+                        .frame(height: 44).contentShape(Rectangle())
+                }.accessibilityLabel("Return")
+            }
+        }.padding(.horizontal, 6).padding(.vertical, 3).background(app.theme.surface)
+    }
+}
