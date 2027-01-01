@@ -1,4 +1,4 @@
-# Kaku Mobile 0.5
+# Kaku Mobile 0.6
 
 Native SwiftUI and UIKit terminal for iPhone and iPad, targeting iOS and iPadOS 17 or later on arm64. The app embeds SwiftTerm and a Go SSH client with an in-process Tailscale node. It runs independently of the macOS Kaku GUI.
 
@@ -64,6 +64,13 @@ Install and sign in to the CLI on the remote machine. In the SSH terminal, chang
 - [Claude Code](https://code.claude.com/docs/en/cli-reference) includes launch, `claude --resume`, `claude --continue`, context and usage [commands](https://code.claude.com/docs/en/commands).
 - Drafts stay in memory per session when the panel closes. Inserting clears that draft and leaves Return to you. Text is limited to 32 KB. Multiline text requires the terminal's bracketed paste mode. Otherwise join the lines explicitly or continue editing. The touch strip provides Esc, Ctrl+C, arrows, Tab, Shift+Tab, Ctrl and Return. No agent hooks, background agent actions or approval settings are installed.
 
+## Agent activity
+
+Open **Agent activity** (⇧⌘J) from the session menu, iPad sidebar or Agent tools. Filter for requests and errors, inspect the report and jump to its session. A terminal can report idle, working, waiting, completion and failure through OSC 7501. The mobile client answers its capability probe immediately, ignores child tasks for tab state and can also show OSC 9 progress. Program messages and titles are untrusted display text. A status event never approves a prompt or runs a command.
+
+- Screen-based estimates for Codex and Claude Code are labeled. They can miss or misclassify prompts, especially with non-English output. Full reporting depends on the remote CLI and any tmux layer passing signals through. Kaku installs no hooks or settings.
+- Turn on **Local notifications** explicitly in Settings for generic background alerts. Session names, titles, messages and terminal contents are excluded. No push service or continuous background SSH session is provided. iOS suspension can delay or prevent these alerts.
+
 ## Verification
 
 The network bridge uses Go 1.27.5, tailscale.com v1.106.8 and golang.org/x/crypto v0.59.0. The build disables tsnet log uploads. Test servers and simulator automation are excluded from the production target. Install tmux on the test Mac for full integration coverage.
@@ -77,6 +84,8 @@ xcrun swiftc Sources/LocalShell.swift Tests/LocalShellTests.swift -o .build/loca
 .build/local-tests
 xcrun swiftc Sources/PaneTree.swift Tests/PaneTests.swift -o .build/pane-tests
 .build/pane-tests
+xcrun swiftc Sources/ProgramStatus.swift Tests/ProgramStatusTests.swift -o .build/status-tests
+.build/status-tests
 xcodebuild -project KakuMobile.xcodeproj -scheme KakuMobile -configuration Debug -destination 'generic/platform=iOS Simulator' ARCHS=arm64 -derivedDataPath .build/Simulator build
 xcodebuild -project KakuMobile.xcodeproj -scheme KakuMobile -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -derivedDataPath .build/Device build
 xcrun simctl list devices booted

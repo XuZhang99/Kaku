@@ -176,10 +176,32 @@ extension Workspace {
             mark("Recovery failed " + second.message + " " + String(screen(second.terminal).prefix(200)));return
         }
         terminal.send(txt: "DONE")
+        control = true
         guard await waitFor({ screen(first.terminal).contains("Session intact") }),
               !screen(second.terminal).contains("Session intact"), !screen(first.terminal).contains("RESUME-PID-") else {
             mark("Isolation failed");return
         }
+        guard await waitFor({ first.activity.report?.kind == "permission" }),
+              control, first.activity.cwd == "/home/tester/project", first.activity.report?.progress == 40,
+              first.activity.report?.title == "Review code", flagged.first === first, second.activity.report == nil
+        else { mark("Agent status failed"); return }
+        control = false
+        let date = first.activity.lastChange
+        first.terminal.feed(text: "\u{1b}]7501;state=error:id=child\u{7}\u{1b}]9;4;2;0\u{7}")
+        guard first.activity.lastChange == date, first.activity.report?.state == .blocked else { mark("Agent precedence failed");return }
+        select(second)
+        sheet = .activity
+        await shot("Activity")
+        visitActivity(first)
+        guard active === first, flagged.isEmpty else { mark("Activity navigation failed");return }
+        first.terminal.feed(text: "\u{1b}]7501;state=done:app=claude-code\u{7}")
+        guard first.activity.report?.state == .done else { mark("Done state failed");return }
+        first.terminal.feed(text: "\u{1b}]7501;state=clear\u{7}")
+        first.terminal.feed(text: "\u{1b}]9;4;4;40\u{7}")
+        guard first.activity.report?.state == .blocked, first.activity.report?.source == .progress else { mark("Progress failed");return }
+        first.terminal.feed(text: "\u{1b}]9;4;0;0\u{7}")
+        guard first.activity.report == nil else { mark("Progress clear failed");return }
+        await pause(650)
         let firstID = first.attempt
         let secondID = second.attempt
         let terminals = [console, first.terminal, second.terminal]
@@ -190,7 +212,11 @@ extension Workspace {
         await pause(350)
         guard terminals.allSatisfy(matchesTheme), terminals.map(screen) == contents,
               first.phase == .connected, second.phase == .connected, first.attempt == firstID,
-              second.attempt == secondID, first.draft == "检查测试\n第二行" else { mark("Live theme switch failed");return }
+              second.attempt == secondID, first.draft == "检查测试\n第二行" else {
+            let changed = terminals.indices.filter { screen(terminals[$0]) != contents[$0] }
+            mark("Live theme switch failed. Screens \(changed), colors \(terminals.map(matchesTheme)), connections \(first.phase) \(second.phase)")
+            return
+        }
         changeAppearance { $0.choose(Theme.named("Tokyo Night")) }
         await shot("Sessions")
         first.draft = "Summarize the changes and run the tests."

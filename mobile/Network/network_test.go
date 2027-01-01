@@ -67,8 +67,24 @@ func serveFixture(conn net.Conn, config *ssh.ServerConfig) {
 						return
 					}
 					fmt.Fprint(ch, "Draft received\r\n\x1b[?2004l")
-					if expect("DONE") {
-						fmt.Fprint(ch, "Session intact\r\n$ ")
+					if !expect("DONE") {
+						return
+					}
+					fmt.Fprint(ch, "\x1b]7501;?\x07\x1b[c")
+					if !expect("\x1b]7501;?\x1b\\\x1b[?65") {
+						return
+					}
+					for i := 0; i < 60; i++ {
+						var b [1]byte
+						if _, err := io.ReadFull(ch, b[:]); err != nil {
+							return
+						}
+						if b[0] == 'c' {
+							fmt.Fprint(ch, "Session intact\r\n$ \x1b]7;file://build-mac/home/tester/project\x07")
+							fmt.Fprint(ch, "\x1b]7501;state=working:app=claude-code\x07")
+							fmt.Fprint(ch, "\x1b]7501;state=blocked:app=claude-code:kind=permission:progress=40:title=UmV2aWV3IGNvZGU=:msg=UmV2aWV3IHRoZSBjaGFuZ2VzPw==\x07")
+							return
+						}
 					}
 				}()
 			default:

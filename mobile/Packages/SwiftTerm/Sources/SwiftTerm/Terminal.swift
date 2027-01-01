@@ -1223,6 +1223,9 @@ open class Terminal {
         }
     }
     
+    /// Observe progress and shell marks without suppressing their native handling.
+    public var integrationObserver: ((Int, ArraySlice<UInt8>) -> Void)?
+
     /// This allows users of the terminal to register a handler for an OSC code.
     /// - Parameters:
     ///  - code: the code for the OSC handler to register, no checks are made that this overrides an existing handler

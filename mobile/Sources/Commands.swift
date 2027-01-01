@@ -5,6 +5,7 @@ enum TerminalCommand: String, CaseIterable, Identifiable {
     case search = "Find in terminal"
     case newSession = "New SSH session"
     case agents = "Agent tools"
+    case activity = "Agent activity"
     case workspaces = "Workspaces"
     case right = "Split right"
     case below = "Split below"
@@ -29,6 +30,7 @@ enum TerminalCommand: String, CaseIterable, Identifiable {
         case .search: return "magnifyingglass"
         case .newSession: return "plus"
         case .agents, .compose: return "text.bubble"
+        case .activity: return "waveform"
         case .workspaces: return "square.grid.2x2"
         case .right: return SplitAxis.right.symbol
         case .below: return SplitAxis.below.symbol
@@ -54,7 +56,7 @@ enum TerminalCommand: String, CaseIterable, Identifiable {
         case .focusPane: return "`"
         case .search: return "f"
         case .newSession: return "t"
-        case .agents: return "j"
+        case .agents, .activity: return "j"
         case .settings: return ","
         case .previous: return "["
         case .next: return "]"
@@ -67,7 +69,7 @@ enum TerminalCommand: String, CaseIterable, Identifiable {
         default: return nil
         }
     }
-    var shift: Bool { [.palette, .previous, .next, .below, .zoom].contains(self) }
+    var shift: Bool { [.palette, .previous, .next, .below, .zoom, .activity].contains(self) }
 
     func enabled(in app: Workspace) -> Bool {
         switch self {
@@ -91,6 +93,7 @@ enum TerminalCommand: String, CaseIterable, Identifiable {
             let ids = app.panes.ids
             if let i = ids.firstIndex(of: app.focusedID) { app.focusPane(ids[(i + 1) % ids.count]) }
         case .workspaces: app.show(.spaces)
+        case .activity: app.show(.activity)
         case .search: app.beginSearch()
         case .newSession: app.show(.ssh(nil))
         case .agents: if let tab = app.active { app.show(.agents(tab)) }

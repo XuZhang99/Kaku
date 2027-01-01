@@ -54,6 +54,7 @@ struct Destination: Codable, Identifiable {
     var retry: Task<Void, Never>?
     var agent = AgentInput.codex
     var draft = ""
+    let activity = SessionActivity()
     var project = SessionProject()
     var keyAlias: String?
     var restoredID: String?

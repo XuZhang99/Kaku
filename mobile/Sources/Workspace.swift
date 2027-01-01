@@ -29,10 +29,12 @@ struct TerminalSurface: UIViewRepresentable {
 
 final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
     enum Screen: Identifiable {
+        case activity
         case network, themes, settings, palette, reference(TerminalReference), ssh(Peer?, Destination? = nil), agents(RemoteTab)
         case spaces, split(SplitAxis), splitSSH(SplitAxis, Peer?, Destination? = nil), authenticate(RemoteTab), project(RemoteTab)
         var id: String {
             switch self {
+            case .activity: return "activity"
             case .spaces: return "spaces"
             case .split(let axis): return axis.rawValue
             case .splitSSH(let axis, let peer, let saved): return axis.rawValue + (saved?.id ?? peer?.ip ?? "ssh")
@@ -72,7 +74,10 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
     @Published var control = false
     @Published var bookmarkError = false
     private var local = LocalShell(root: URL.documentsDirectory)
-    private var foreground = true
+    private(set) var foreground = true
+    @Published var agentAlerts = UserDefaults.standard.bool(forKey: "activity.alerts") {
+        didSet { UserDefaults.standard.set(agentAlerts, forKey: "activity.alerts") }
+    }
     @Published private(set) var theme: Theme
     @Published private(set) var appearance: ThemePreferences
     private var systemScheme: ColorScheme = .dark
@@ -88,6 +93,7 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
         theme = current
         console = current.terminal()
         super.init()
+        installNotifications()
         configure(console)
         console.feed(text: local.welcome)
         // Keep the blocking read off the main thread and apply events in order.
@@ -172,6 +178,7 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
         guard let index = sessions.firstIndex(where: { $0 === tab }) else { return }
         tab.retry?.cancel()
         tab.retry = nil
+        endActivity(tab)
         command("close", tab: tab)
         tab.terminal.terminalDelegate = nil
         sessions.remove(at: index)
@@ -230,6 +237,7 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
     private func open(_ tab: RemoteTab, _ options: [String: Any]? = nil) {
         tab.retry?.cancel()
         tab.retry = nil
+        tab.activity.reset()
         tab.phase = options == nil ? .restoring : .connecting
         if options == nil {
             // A new PTY must explicitly enable paste and cursor modes.
@@ -303,7 +311,10 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
         guard let tab = sessions.first(where: { $0.attempt == event.id }) else { return }
         switch event.type {
         case "output":
-            if let bytes = event.data { tab.terminal.feed(byteArray: ArraySlice(bytes)) }
+            if let bytes = event.data {
+                (tab.terminal as? KakuTerminal)?.feedHost(bytes)
+                inspectLater(tab)
+            }
         case "fingerprint":
             tab.fingerprint = event.value ?? ""
             tab.phase = .verify
@@ -321,6 +332,7 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
             sizeChanged(source: tab.terminal, newCols: size.cols, newRows: size.rows)
         case "end":
             if tab.phase == .connected, Date().timeIntervalSince(tab.connectedAt) > 20 { tab.failures = 0 }
+            endActivity(tab)
             tab.message = event.value ?? "Session ended"
             tab.phase = .closed
             if tab === active { control = false }
@@ -330,6 +342,14 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
             }
         default: break
         }
+    }
+
+    // A PTY can send a capability query before SSH reports "ready". Go queues
+    // replies in wire order. Keep them separate from Ctrl and user input.
+    func respond(_ source: TerminalView, data: ArraySlice<UInt8>) {
+        guard let tab = sessions.first(where: { $0.terminal === source }),
+              [.authenticating, .connecting, .restoring, .connected].contains(tab.phase) else { return }
+        command("write", ["Data": Data(data).base64EncodedString()], tab: tab)
     }
 
     func send(source: TerminalView, data: ArraySlice<UInt8>) {
@@ -363,8 +383,6 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
               tab.phase == .connected, newCols > 0, newRows > 0 else { return }
         command("resize", ["Cols": newCols, "Rows": newRows], tab: tab)
     }
-    func setTerminalTitle(source: TerminalView, title: String) {}
-    func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
     func scrolled(source: TerminalView, position: Double) {}
     func localPreview(_ name: String) throws -> String { try local.preview(name) }
     func rangeChanged(source: TerminalView, startY: Int, endY: Int) {}

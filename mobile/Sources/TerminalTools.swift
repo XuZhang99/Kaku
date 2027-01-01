@@ -3,6 +3,7 @@ import SwiftTerm
 
 final class KakuTerminal: TerminalView, UIGestureRecognizerDelegate {
     weak var owner: Workspace?
+    private var processingOutput = false
     private var pinchStart = 0
     private var copyDelay: Task<Void, Never>?
 
@@ -10,6 +11,22 @@ final class KakuTerminal: TerminalView, UIGestureRecognizerDelegate {
         owner = workspace
         terminalDelegate = workspace
         workspace.settings.apply(self)
+        let grid = getTerminal()
+        grid.registerOscHandler(code: 7501) { [weak self, weak workspace] bytes in
+            guard let self, let workspace, self !== workspace.console else { return }
+            if bytes.elementsEqual([63]) {
+                self.getTerminal().sendResponse(text: "\u{1b}]7501;?\u{1b}\\")
+            } else if let report = ProgramStatus.parse(bytes) {
+                workspace.reportActivity(self, report)
+            }
+        }
+        grid.integrationObserver = { [weak self, weak workspace] code, bytes in
+            guard let self, let workspace, bytes.count <= 2048,
+                  let raw = String(bytes: bytes, encoding: .utf8) else { return }
+            if code == 9, let report = ProgramStatus.progressReport(raw) {
+                workspace.reportActivity(self, report)
+            } else if code == 133 { workspace.shellMark(self, raw) }
+        }
         handleContentTap = { [weak self, weak workspace] col, row in
             guard let self, let workspace else { return false }
             return workspace.handleTap(source: self, column: col, row: row)
@@ -44,6 +61,17 @@ final class KakuTerminal: TerminalView, UIGestureRecognizerDelegate {
     @objc private func switchTab(_ gesture: UISwipeGestureRecognizer) {
         guard let owner, owner.settings.swipe, gesture.state == .ended else { return }
         owner.cycle(gesture.direction == .left ? 1 : -1)
+    }
+
+    func feedHost(_ bytes: Data) {
+        processingOutput = true
+        defer { processingOutput = false }
+        feed(byteArray: ArraySlice(bytes))
+    }
+
+    override func send(source: Terminal, data: ArraySlice<UInt8>) {
+        if processingOutput { owner?.respond(self, data: data) }
+        else { super.send(source: source, data: data) }
     }
 
     override func becomeFirstResponder() -> Bool {

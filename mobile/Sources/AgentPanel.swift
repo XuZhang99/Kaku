@@ -18,6 +18,7 @@ struct AgentPanel: View {
                         Spacer()
                         Text("Insert only · No Return")
                     }.font(.caption).foregroundStyle(.secondary)
+                    Button("All agent activity", systemImage: "waveform") { app.show(.activity) }
                     group("In the remote shell", tab.agent.commands, columns: 1)
                     group("Inside " + tab.agent.rawValue, tab.agent.shortcuts, columns: 2)
                     HStack {
@@ -59,6 +60,7 @@ struct AgentPanel: View {
     private func insert(_ text: String, draft: Bool = false) {
         guard app.insert(text, into: tab) else { return }
         if draft { tab.draft = "" }
+        else if tab.agent.commands.contains(text) { tab.activity.hint = tab.agent == .codex ? "codex" : "claude-code" }
         dismiss()
     }
     private func group(_ title: String, _ entries: [String], columns: Int) -> some View {

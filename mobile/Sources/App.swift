@@ -56,6 +56,7 @@ struct TerminalHome: View {
         .background(HardwareShortcuts())
         .sheet(item: $app.sheet) { screen in
             switch screen {
+            case .activity: ActivityPanel()
             case .spaces: WorkspacePanel()
             case .split(let axis): SplitPicker(axis: axis)
             case .project(let tab): ProjectPanel(tab: tab)
@@ -159,6 +160,7 @@ struct TerminalHome: View {
                 }
                 if let tab = app.active { Section { actions(tab) } }
                 Section {
+                    Button("Agent activity", systemImage: "waveform") { app.show(.activity) }
                     Button("Find", systemImage: "magnifyingglass") { app.beginSearch() }
                     Button("Settings", systemImage: "gearshape") { app.show(.settings) }
                 }
@@ -169,7 +171,7 @@ struct TerminalHome: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(app.active?.title ?? "Local").font(.system(.subheadline, design: .monospaced).weight(.semibold))
                         if let tab = app.active {
-                            Text((tab.title == tab.destination.label ? "SSH · " + String(tab.destination.port) : tab.destination.label) + (tab.destination.tmux.isEmpty ? "" : " · tmux"))
+                            Text(tab.activity.report?.label ?? ((tab.title == tab.destination.label ? "SSH · " + String(tab.destination.port) : tab.destination.label) + (tab.destination.tmux.isEmpty ? "" : " · tmux")))
                                 .font(.caption2).foregroundStyle(.secondary)
                         }
                     }.lineLimit(1).truncationMode(.middle)
@@ -177,6 +179,7 @@ struct TerminalHome: View {
                 }.padding(.leading, wide ? 6 : 16).frame(height: 50)
             }.accessibilityLabel("Switch sessions")
             Spacer(minLength: 6)
+            ActivityButton()
             Button { app.show(.palette) } label: {
                 Image(systemName: "command").frame(width: 42, height: 46)
             }.accessibilityLabel("Command palette")
@@ -205,11 +208,12 @@ struct TerminalHome: View {
                 row("Local", icon: "terminal", selected: app.active == nil) { app.select(nil) }
                 ForEach(app.sessions) { tab in
                     row(tab.title, icon: tab.destination.tmux.isEmpty ? "desktopcomputer" : "rectangle.on.rectangle",
-                        selected: tab === app.active, subtitle: tab.phase.rawValue) { app.select(tab) }
+                        selected: tab === app.active, subtitle: tab.activity.report?.label ?? tab.phase.rawValue) { app.select(tab) }
                         .contextMenu { actions(tab) }
                 }
                 row("New SSH", icon: "plus") { app.show(.ssh(nil)) }
                 Divider().padding(.vertical, 4)
+                row("Agent activity", icon: "waveform", subtitle: app.flagged.isEmpty ? nil : "\(app.flagged.count) need attention") { app.show(.activity) }
                 row("Workspaces", icon: "square.grid.2x2") { app.show(.spaces) }
                 row("Find", icon: "magnifyingglass") { app.beginSearch() }
                 row("Settings", icon: "gearshape") { app.show(.settings) }

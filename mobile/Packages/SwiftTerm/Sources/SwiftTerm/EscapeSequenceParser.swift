@@ -617,6 +617,7 @@ public class EscapeSequenceParser {
         case 7:    terminal.oscSetCurrentDirectory(data)
         case 8:    terminal.oscHyperlink(data)
         case 9:
+            terminal.integrationObserver?(code, data)
             if !terminal.oscProgressReport(data) {
                 oscHandlerFallback(code, data)
             }
@@ -626,7 +627,9 @@ public class EscapeSequenceParser {
         case 52:   terminal.oscClipboard(data)
         case 104:  terminal.oscResetColor(data)
         case 112:  terminal.tdel?.setCursorColor(source: terminal, color: nil)
-        case 133:  terminal.oscSemanticPrompt(data)
+        case 133:
+            terminal.integrationObserver?(code, data)
+            terminal.oscSemanticPrompt(data)
         case 777:  terminal.oscNotification(data)
         case 1337: terminal.osciTerm2(data)
         default:
