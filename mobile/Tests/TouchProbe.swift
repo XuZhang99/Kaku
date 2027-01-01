@@ -116,6 +116,7 @@ private struct TouchProbe: View {
                 .accessibilityValue(recorder.bytes.isEmpty ? "Empty" : "Received")
             }
             Text(result).lineLimit(1).frame(height: 28).accessibilityIdentifier("trace")
+                .accessibilityValue(recorder.coasted ? "Coasted" : "Direct")
             Text(app.console.getSelection() ?? "None")
                 .lineLimit(1).frame(height: 20).accessibilityIdentifier("selection")
             TerminalSurface(terminal: app.console)
@@ -135,7 +136,16 @@ private struct TouchProbe: View {
 
 private final class TouchRecorder: ObservableObject, TerminalViewDelegate {
     @Published var bytes: [UInt8] = []
-    func send(source: TerminalView, data: ArraySlice<UInt8>) { bytes.append(contentsOf: data) }
+    var coasted = false
+    func send(source: TerminalView, data: ArraySlice<UInt8>) {
+        // Ticks after every pan has reset are from the display link.
+        if data.starts(with: "\u{1b}[<6".utf8),
+           source.gestureRecognizers?.compactMap({ $0 as? UIPanGestureRecognizer })
+            .allSatisfy({ $0.state == .possible }) == true {
+            coasted = true
+        }
+        bytes.append(contentsOf: data)
+    }
     func sizeChanged(source: TerminalView, newCols: Int, newRows: Int) {}
     func setTerminalTitle(source: TerminalView, title: String) {}
     func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}

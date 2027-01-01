@@ -287,6 +287,9 @@ extension TerminalView {
 
     func resetCaches ()
     {
+#if os(iOS) || os(visionOS)
+        invalidateTerminalRows()
+#endif
         self.attributes = [:]
         self.urlAttributes = [:]
         self.colors = Array(repeating: nil, count: 256)
@@ -571,6 +574,9 @@ extension TerminalView {
     // Clears the cached state for colors and triggers a full display
     func colorsChanged ()
     {
+#if os(iOS) || os(visionOS)
+        invalidateTerminalRows()
+#endif
         urlAttributes = [:]
         attributes = [:]
         clearCGColorCache()
@@ -1758,7 +1764,7 @@ extension TerminalView {
 
 
     // TODO: this should not render any lines outside the dirtyRect
-    func drawTerminalContents (dirtyRect: TTRect, context: CGContext, bufferOffset: Int)
+    func drawTerminalContents (dirtyRect: TTRect, context: CGContext, bufferOffset: Int, onlyRow: Int? = nil)
     {
         let lineDescent = CTFontGetDescent(fontSet.normal)
         let lineLeading = CTFontGetLeading(fontSet.normal)
@@ -1777,8 +1783,8 @@ extension TerminalView {
         // positions, producing garbled output. contentOffset.y is always correct because
         // the scroll view is kept in sync with yDisp (contentOffset.y == yDisp * cellHeight).
         let cellHeight = cellDimension.height
-        let firstRow = Int(contentOffset.y / cellHeight)
-        let lastRow = firstRow + Int(ceil(bounds.height / cellHeight))
+        let firstRow = onlyRow ?? Int(contentOffset.y / cellHeight)
+        let lastRow = onlyRow ?? (firstRow + Int(ceil(bounds.height / cellHeight)))
         #else
         // On Mac, we are drawing the terminal buffer
         let cellHeight = cellDimension.height
@@ -2425,8 +2431,6 @@ extension TerminalView {
         setNeedsDisplay(region)
 #endif
         #else
-        // TODO iOS: need to update the code above, but will do that when I get some real
-        // life data being fed into it.
         #if canImport(MetalKit)
         if metalView != nil {
             metalDirtyRange = metalVisibleRange()
@@ -2434,10 +2438,10 @@ extension TerminalView {
             lastRenderedCursor = (x: buffer.x, y: buffer.yBase + buffer.y, hidden: terminal.cursorHidden)
             requestMetalDisplay()
         } else {
-            setNeedsDisplay(bounds)
+            requestDisplay()
         }
         #else
-        setNeedsDisplay(bounds)
+        requestDisplay()
         #endif
         #endif
 
@@ -2508,29 +2512,16 @@ extension TerminalView {
         pendingDisplay = false
     }
 
-    //
-    // The code below is intended to not repaint too often, which can produce flicker, for example
-    // when the user refreshes the display, and this repains the screen, as dispatch delivers data
-    // in blocks of 1024 bytes, which is not enough to cover the whole screen, so this delays
-    // the update for a 1/600th of a second.
-    //
-    // It is also cheap, so should be called when new data has been posted or received.
+    // Collapse incoming chunks into one presentation per refresh.
     func queuePendingDisplay ()
     {
-        if terminal.synchronizedOutputActive {
-            return
-        }
-        // throttle
-        if !pendingDisplay {
-            let fps60 = 16670000
-            // let fps30 = 16670000*2
-            let fpsDelay = fps60
-            pendingDisplay = true
-            DispatchQueue.main.asyncAfter(
-                deadline: DispatchTime (uptimeNanoseconds: DispatchTime.now().uptimeNanoseconds + UInt64 (fpsDelay)),
-                execute: updateDisplay)
-        } else {
-        }
+        guard !terminal.synchronizedOutputActive, !pendingDisplay else { return }
+        pendingDisplay = true
+#if os(iOS) || os(visionOS)
+        startDisplayUpdates()
+#else
+        DispatchQueue.main.asyncAfter(deadline: .now() + .nanoseconds(16_670_000), execute: updateDisplay)
+#endif
     }
 
 #if canImport(MetalKit)
@@ -2750,12 +2741,22 @@ extension TerminalView {
         if allowMouseReporting && !preserveSelection {
             selection.active = false
         }
+#if os(iOS) || os(visionOS)
+        feedDepth += 1
+#else
         startDisplayUpdates()
+#endif
     }
 
     func feedFinish ()
     {
+#if os(iOS) || os(visionOS)
+        feedDepth -= 1
+        guard feedDepth == 0 else { return }
+        if scrollerNeedsSync { syncScroller() }
+#else
         suspendDisplayUpdates ()
+#endif
         if shouldDisplayImmediatelyAfterUserInput() {
             displayImmediately()
             return
@@ -2874,6 +2875,9 @@ extension TerminalView {
      */
     public func send(data: ArraySlice<UInt8>)
     {
+        #if os(iOS) || os(visionOS)
+        stopMouseMomentum()
+        #endif
         #if DEBUG
         // Catch a host that violates the same-thread contract. Uses
         // `Thread.isMainThread` rather than `dispatchPrecondition(.onQueue:)`,

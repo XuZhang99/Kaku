@@ -7006,30 +7006,37 @@ open class Terminal {
      */
     public func sendEvent (buttonFlags: Int, x: Int, y: Int, pixelX: Int, pixelY: Int)
     {
-        //print ("got \(mouseProtocol)")
+        sendEvent(buttonFlags: buttonFlags, x: x, y: y, pixelX: pixelX, pixelY: pixelY, repeatCount: 1)
+    }
+
+    // The wire protocol still gets one event per wheel tick, but a fast
+    // gesture needs just one delegate call and one SSH write per sample.
+    func sendEvent(buttonFlags: Int, x: Int, y: Int, pixelX: Int, pixelY: Int, repeatCount: Int) {
+        guard repeatCount > 0 else { return }
+        var packet = cc.CSI
         switch mouseProtocol {
         case .x10:
-            sendResponse(cc.CSI, "M", [UInt8(min(buttonFlags+32, 255)), UInt8(min(32 + x+1, 255)), UInt8(min(32+y+1, 255))])
-        case .sgr:
+            packet += [UInt8(ascii: "M"), UInt8(min(buttonFlags+32, 255)), UInt8(min(32+x+1, 255)), UInt8(min(32+y+1, 255))]
+        case .sgr, .sgrPixel:
             let isRelease = (buttonFlags & 3) == 3 && (buttonFlags & 32) == 0
             let bflags : Int = isRelease ? (buttonFlags & ~3) : buttonFlags
             let m = isRelease ? "m" : "M"
-            sendResponse(cc.CSI, "<\(bflags);\(x+1);\(y+1)\(m)")
-        case .sgrPixel:
-            let isRelease = (buttonFlags & 3) == 3 && (buttonFlags & 32) == 0
-            let bflags : Int = isRelease ? (buttonFlags & ~3) : buttonFlags
-            let m = isRelease ? "m" : "M"
-            sendResponse(cc.CSI, "<\(bflags);\(pixelX);\(pixelY)\(m)")
-
+            let (col, row) = mouseProtocol == .sgrPixel ? (pixelX, pixelY) : (x + 1, y + 1)
+            packet += "<\(bflags);\(col);\(row)\(m)".utf8
         case .urxvt:
-            sendResponse(cc.CSI, "\(buttonFlags+32);\(x+1);\(y+1)M");
+            packet += "\(buttonFlags+32);\(x+1);\(y+1)M".utf8
         case .utf8:
-            var buffer: [UInt8] = [UInt8 (ascii: "M")]
-            encodeMouseUtf(data: &buffer, ch: buttonFlags+32)
-            encodeMouseUtf (data: &buffer, ch: x+33)
-            encodeMouseUtf (data: &buffer, ch: y+33)
-            sendResponse(cc.CSI, buffer)
+            packet.append(UInt8(ascii: "M"))
+            encodeMouseUtf(data: &packet, ch: buttonFlags+32)
+            encodeMouseUtf(data: &packet, ch: x+33)
+            encodeMouseUtf(data: &packet, ch: y+33)
         }
+        if repeatCount > 1 {
+            let event = packet
+            packet.reserveCapacity(event.count * repeatCount)
+            for _ in 1..<repeatCount { packet += event }
+        }
+        tdel?.send(source: self, data: packet[...])
     }
 
     /**

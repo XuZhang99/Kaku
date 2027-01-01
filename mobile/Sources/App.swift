@@ -365,6 +365,7 @@ struct KeyRow: View {
                 HStack(spacing: 6) {
                     ForEach(keys, id: \.self) { key in
                         Button {
+                            app.terminal.stopMouseMomentum()
                             if key == "Ctrl" { app.control.toggle(); return }
                             let bytes = TerminalPreferences.bytes(for: key, applicationCursor: app.terminal.getTerminal().applicationCursor)
                             app.send(source: app.terminal, data: bytes[...])
@@ -387,6 +388,7 @@ struct KeyRow: View {
             }.scrollIndicators(.hidden).fixedSize(horizontal: false, vertical: true)
             if app.active != nil {
                 Button {
+                    app.terminal.stopMouseMomentum()
                     app.control = false
                     app.send(source: app.terminal, data: [13])
                 } label: {

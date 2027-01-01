@@ -57,7 +57,9 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
     @Published var panes: PaneTree = .leaf(PaneTree.localID)
     @Published var maximized = false
     @Published var spaces = SavedSpace.load()
-    @Published var sheet: Screen?
+    @Published var sheet: Screen? {
+        didSet { if sheet != nil { terminal.stopMouseMomentum() } }
+    }
     @Published var closing: RemoteTab?
     @Published var selectionActive = false
     @Published var searching = false
@@ -323,7 +325,11 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
 
     func foregroundChanged(_ value: Bool) {
         foreground = value
-        guard value else { return }
+        guard value else {
+            console.stopMouseMomentum()
+            for tab in sessions { tab.terminal.stopMouseMomentum() }
+            return
+        }
         for tab in sessions {
             if tab.phase == .connected { command("probe", tab: tab) }
             if tab.phase == .waiting && tab.retry == nil { schedule(tab) }

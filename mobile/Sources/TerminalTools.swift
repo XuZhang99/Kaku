@@ -112,6 +112,7 @@ final class KakuTerminal: TerminalView, UIGestureRecognizerDelegate {
     }
 
     override func resignFirstResponder() -> Bool {
+        stopMouseMomentum()
         let success = super.resignFirstResponder()
         if success { owner?.shortcutReceiver?.refresh() }
         return success

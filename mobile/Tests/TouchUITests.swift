@@ -111,6 +111,15 @@ import XCTest
         checkWheel(64, inline: true)
     }
 
+    func testQuickFlick() {
+        app.buttons["Mouse"].tap()
+        point(0.5, 0.34).press(forDuration: 0.03, thenDragTo: point(0.5, 0.74),
+                               withVelocity: .fast, thenHoldForDuration: 0)
+        checkWheel(64)
+        XCTAssertEqual(app.staticTexts["trace"].value as? String,
+                       UIAccessibility.isReduceMotionEnabled ? "Direct" : "Coasted")
+    }
+
     func testDisabledMouseReporting() throws {
         app.buttons["Disabled"].tap()
         try checkScrollback()
