@@ -88,7 +88,7 @@ struct GitDiff: View {
                         Text("Displaying the first 512 KB.")
                             .font(.footnote).foregroundStyle(app.theme.caution).padding(.horizontal)
                     }
-                    SourceView(diff, diff: true)
+                    SourceView(diff, theme: app.theme, diff: true)
                 } else {
                     ContentUnavailableView(loaded ? "No changes" : "Compare tracked files", systemImage: "arrow.left.arrow.right",
                         description: Text(loaded ? "Try a different comparison." : "Load a read-only Git diff on the SSH host."))

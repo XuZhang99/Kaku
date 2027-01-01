@@ -34,6 +34,7 @@ export SIMCTL_CHILD_MUX_PORT="$(sed -n '4p' "$out/fixture")"
 export SIMCTL_CHILD_MUX_KEY="$(sed -n '5p' "$out/fixture")"
 export SIMCTL_CHILD_PASSWORD_PORT="$(sed -n '6p' "$out/fixture")"
 export SIMCTL_CHILD_PASSWORD_PIN="$(sed -n '7p' "$out/fixture")"
+export SIMCTL_CHILD_PREVIEW_SINK="$(sed -n '8p' "$out/fixture")"
 [[ "$SIMCTL_CHILD_TS_CONTROL_URL" = http://127.0.0.1:* && -n "$SIMCTL_CHILD_FIXTURE_KEY" ]]
 xcrun simctl install "$device" "$out/Build/Build/Products/Debug-iphonesimulator/KakuMobile.app"
 data="$(xcrun simctl get_app_container "$device" "$bundle" data)"
@@ -54,13 +55,17 @@ check_relaunch() {
 }
 last=""
 for i in {1..220}; do
+    if [[ -f "$out/fixture.fetched" ]]; then
+        echo "HTML isolation failed at $(cat "$out/fixture.fetched")"
+        exit 1
+    fi
     result="$(cat "$data/Documents/result.txt" 2>/dev/null || true)"
     if [[ "$result" != "$last" ]]; then
         echo "$result"
         last="$result"
         if [[ -n "${KAKU_SCREENSHOTS:-}" ]]; then
             case "$result" in
-                Themes|ThemesLight|Light|Local|Settings|SettingsLight|Palette|Tailscale|TailscaleOff|TailscaleLogin|SSH|SavedServers|NewSession|Files|Preview|Markdown|Upload|Diff|Sessions|LightSessions|Agent|Activity|Connected|Split|Stacked|Workspaces|Link)
+                Themes|ThemesLight|Light|Local|Settings|SettingsLight|Palette|Tailscale|TailscaleOff|TailscaleLogin|SSH|SavedServers|NewSession|Files|Preview|Markdown|HTML|Upload|Diff|Sessions|LightSessions|Agent|Activity|Connected|Split|Stacked|Workspaces|Link)
                     xcrun simctl io "$device" screenshot "$KAKU_SCREENSHOTS-$result.png" ;;
             esac
         fi

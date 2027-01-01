@@ -1,26 +1,22 @@
 import SwiftUI
 import WebKit
 
-enum DocumentKind {
-    case markdown
-
-    init?(path: String) {
-        switch (path as NSString).pathExtension.lowercased() {
-        case "md", "markdown", "mdown", "mkd": self = .markdown
-        default: return nil
-        }
-    }
-
+extension DocumentKind {
     // Parsing a large document must not block terminal input on the main actor.
     func page(_ text: String, theme: Theme) async throws -> String {
         let content: String
         switch self {
         case .markdown:
             content = "<style>\(Self.styles(theme))</style><body>\(try MarkdownReader.render(text))</body>"
+        case .html:
+            // Preserve the author's inline layout and color scheme. Establish
+            // the policy before any bytes supplied by the remote file.
+            content = text
         }
         return """
         <!doctype html>
         <meta charset="utf-8">
+        <meta http-equiv="X-DNS-Prefetch-Control" content="off">
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         \(content)
@@ -69,7 +65,25 @@ struct DocumentPreview: View {
     let theme: Theme
     let open: (URL) -> Void
     @State private var page: String?
+    @State private var rules: WKContentRuleList?
     @State private var failed = false
+
+    // Compile the same data-independent resource policy once, before any
+    // remote HTML is loaded. Only the injected document and embedded data
+    // can load. Never provide a file URL or resolve siblings over SFTP.
+    @MainActor private static let offline = Task<WKContentRuleList, Error> {
+        let json = """
+        [
+          {"trigger":{"url-filter":".*"},"action":{"type":"block"}},
+          {"trigger":{"url-filter":"^about:blank"},"action":{"type":"ignore-previous-rules"}},
+          {"trigger":{"url-filter":"^data:"},"action":{"type":"ignore-previous-rules"}}
+        ]
+        """
+        guard let rules = try await WKContentRuleListStore.default()?.compileContentRuleList(
+            forIdentifier: "KakuStaticPreview", encodedContentRuleList: json)
+        else { throw FileIssue("Offline preview is unavailable.") }
+        return rules
+    }
 
     var body: some View {
         ZStack {
@@ -77,13 +91,14 @@ struct DocumentPreview: View {
                 ContentUnavailableView("Preview unavailable", systemImage: "doc.text",
                                        description: Text("Choose Source to read this file."))
             } else if let page {
-                OfflinePage(html: page, open: open, failed: { failed = true })
+                OfflinePage(html: page, rules: rules, open: open, failed: { failed = true })
             } else {
                 ProgressView("Preparing preview").frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .task(id: theme.id) {
             do {
+                if kind == .html { rules = try await Self.offline.value }
                 let html = try await kind.page(text, theme: theme)
                 try Task.checkCancellation()
                 page = html
@@ -98,6 +113,7 @@ struct DocumentPreview: View {
 /// remote base URL, shared browser data or JavaScript bridge.
 private struct OfflinePage: UIViewRepresentable {
     let html: String
+    let rules: WKContentRuleList?
     let open: (URL) -> Void
     let failed: () -> Void
 
@@ -107,10 +123,13 @@ private struct OfflinePage: UIViewRepresentable {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         configuration.defaultWebpagePreferences.allowsContentJavaScript = false
+        if let rules { configuration.userContentController.add(rules) }
         let view = WKWebView(frame: .zero, configuration: configuration)
         view.navigationDelegate = context.coordinator
-        view.isOpaque = false
-        view.backgroundColor = .clear
+        if rules == nil {
+            view.isOpaque = false
+            view.backgroundColor = .clear
+        }
         view.allowsLinkPreview = false
         return view
     }
@@ -123,19 +142,27 @@ private struct OfflinePage: UIViewRepresentable {
         // and selection alone unless the document itself actually changed.
         guard coordinator.html != html else { return }
         coordinator.html = html
+        coordinator.loadingDocument = true
         view.loadHTMLString(html, baseURL: nil)
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate {
         var html: String?
+        var loadingDocument = false
         var open: ((URL) -> Void)?
         var failed: (() -> Void)?
 
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
             let url = action.request.url
-            if action.navigationType == .other, action.targetFrame?.isMainFrame == true,
+            if loadingDocument, action.navigationType == .other, action.targetFrame?.isMainFrame == true,
                url?.absoluteString == "about:blank" {
+                loadingDocument = false
+                decisionHandler(.allow)
+                return
+            }
+            if action.navigationType == .linkActivated, action.targetFrame?.isMainFrame == true,
+               url?.absoluteString.hasPrefix("about:blank#") == true {
                 decisionHandler(.allow)
                 return
             }

@@ -37,7 +37,7 @@ enum Syntax {
 }
 
 struct SourceView: View {
-    @EnvironmentObject private var app: Workspace
+    let theme: Theme
     let lines: [String]
     var line: Int?
     var column: Int?
@@ -47,7 +47,8 @@ struct SourceView: View {
     @State private var numbered = true
     @FocusState private var focused: Bool
 
-    init(_ text: String, line: Int? = nil, column: Int? = nil, diff: Bool = false) {
+    init(_ text: String, theme: Theme, line: Int? = nil, column: Int? = nil, diff: Bool = false) {
+        self.theme = theme
         self.lines = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
         self.line = line
         self.column = column
@@ -61,15 +62,15 @@ struct SourceView: View {
                 Text(String(index + 1)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                     .frame(width: max(28, CGFloat(String(lines.count).count * 8 + 4)), alignment: .trailing)
             }
-            Text(Syntax.line(text.isEmpty ? " " : text, theme: app.theme, diff: diff))
+            Text(Syntax.line(text.isEmpty ? " " : text, theme: theme, diff: diff))
                 .font(.system(size: 13, design: .monospaced))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .textSelection(.enabled)
         }
         .padding(.horizontal, 8).padding(.vertical, 2)
-        .background(highlight == index + 1 ? app.theme.selected :
-                    diff && text.hasPrefix("+") ? app.theme.positive.opacity(0.10) :
-                    diff && text.hasPrefix("-") ? app.theme.color(1).opacity(0.10) : Ink.clear)
+        .background(highlight == index + 1 ? theme.selected :
+                    diff && text.hasPrefix("+") ? theme.positive.opacity(0.10) :
+                    diff && text.hasPrefix("-") ? theme.color(1).opacity(0.10) : Ink.clear)
     }
 
     var body: some View {
@@ -86,7 +87,7 @@ struct SourceView: View {
                         .onSubmit { move(to: Int(jump), in: proxy) }
                     Button("Go") { move(to: Int(jump), in: proxy) }
                         .disabled(!(1...max(1, lines.count)).contains(Int(jump) ?? 0))
-                }.font(.footnote).padding(.horizontal, 14).frame(height: 46).background(app.theme.surface)
+                }.font(.footnote).padding(.horizontal, 14).frame(height: 46).background(theme.surface)
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(lines.indices, id: \.self) { index in row(index).id(index) }
@@ -98,7 +99,7 @@ struct SourceView: View {
                 if let line { move(to: line, in: proxy) }
             }
         }
-        .foregroundStyle(app.theme.text)
+        .foregroundStyle(theme.text)
     }
 
     private func move(to number: Int?, in proxy: ScrollViewProxy) {

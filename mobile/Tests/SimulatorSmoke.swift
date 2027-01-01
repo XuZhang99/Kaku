@@ -7,6 +7,7 @@ extension Workspace {
     @MainActor func smoke() async {
         let env = ProcessInfo.processInfo.environment
         guard let url = env["TS_CONTROL_URL"], url.hasPrefix("http://127.0.0.1:"),
+              let sink = env["PREVIEW_SINK"], sink.hasPrefix("http://127.0.0.1:"),
               let address = env["FIXTURE_IP"], let fingerprint = env["FIXTURE_KEY"],
               let port = Int(env["MUX_PORT"] ?? ""), let muxPin = env["MUX_KEY"],
               let passwordPort = Int(env["PASSWORD_PORT"] ?? ""), let passwordPin = env["PASSWORD_PIN"] else { return }
@@ -213,6 +214,10 @@ extension Workspace {
               let path = TerminalReference.file(in: "错误 src/组件.swift:42:3", at: 8),
               path.value == "src/组件.swift", path.line == 42, path.column == 3,
               TerminalReference.file(in: "File \"Sources/My App.swift\", line 17", at: 10)?.line == 17,
+              TerminalReference.file(in: "Open `Report 2026.HTML`", at: 10)?.value == "Report 2026.HTML",
+              TerminalReference.file(in: "See dist/summary.htm.", at: 8)?.value == "dist/summary.htm",
+              TerminalReference.file(in: "01.md#L3C5", at: 6)?.column == 5,
+              TerminalReference.file(in: "draft.html-backup", at: 3) == nil,
               TerminalReference.web("https://example.org/test")?.url?.host == "example.org",
               TerminalReference.web("file:///path/to/key") == nil, TerminalReference.web("https://user@host") == nil
         else { mark("References or key sequences failed"); return }
@@ -288,6 +293,18 @@ extension Workspace {
             let source = project + "/Build.swift"
             let notes = try await file("create", on: first, path: project, name: "Release.md",
                                        data: Data(DocumentFixtures.markdown.utf8))
+            let page = DocumentFixtures.html.replacingOccurrences(of: "</head>", with: """
+                <link rel="stylesheet" href="\(sink)/stylesheet">
+                <meta http-equiv="refresh" content="0;url=\(sink)/refresh">
+                <script src="\(sink)/script"></script>
+                <style>article { background-image: url('\(sink)/background') }</style>
+                </head>
+                """).replacingOccurrences(of: "</body>", with: """
+                <img hidden src="\(sink)/image">
+                <iframe hidden src="\(sink)/frame"></iframe>
+                </body>
+                """)
+            let report = try await file("create", on: first, path: project, name: "报告 v2.HTML", data: Data(page.utf8))
             // Exercise the same grid coordinates the tap recognizer sends. The
             // path spans a soft wrap and follows two double-width characters.
             let grid = first.terminal.getTerminal()
@@ -302,7 +319,7 @@ extension Workspace {
                   link.url?.host == "example.org", link.tab === first else { mark("Terminal URL failed");return }
             sheet = nil
             guard let surface = first.terminal as? KakuTerminal else { mark("Missing terminal"); return }
-            let target = "https://example.org/reviews/482?file=Sources%2FSession.swift&view=diff#L8"
+            let target = "https://example.org/reviews/482.html?file=Sources%2FSession.swift&view=diff#L8"
             surface.feed(text: "\u{1b}[?1000h\u{1b}[?1006h\r\n文档 \(target)")
             let wrapped = grid.getCursorLocation()
             guard surface.reportsMousePress, surface.handleContentTap?(wrapped.x - 1, wrapped.y) == true,
@@ -313,6 +330,34 @@ extension Workspace {
             let control = grid.getCursorLocation()
             guard surface.handleContentTap?(control.x - 1, control.y) == false, sheet == nil
             else { mark("TUI file click intercepted"); return }
+            surface.feed(text: "\r\n[Report](</work/报告 v2.HTML>)")
+            guard surface.handleContentTap?(3, grid.getCursorLocation().y) == true,
+                  case let .preview(_, inline) = sheet, inline.sftpPath == report.path
+            else { mark("Inline HTML link failed"); return }
+            sheet = nil
+            surface.feed(text: "\r\n\u{1b}]8;;file://unknown.example/work/Release.md\u{7}fake.html\u{1b}]8;;\u{7}")
+            guard surface.handleContentTap?(3, grid.getCursorLocation().y) == false, sheet == nil
+            else { mark("Foreign file label opened"); return }
+            let lead = String(repeating: " ", count: max(0, grid.cols - 16))
+            surface.feed(text: "\r\n\(lead)生成 '/work/报告 v2.HTML'#L4")
+            let document = grid.getCursorLocation()
+            settings.openLinks = false
+            guard surface.handleContentTap?(document.x - 1, document.y) == false, sheet == nil
+            else { mark("Disabled file link failed"); return }
+            settings.openLinks = true
+            guard surface.handleContentTap?(document.x - 1, document.y) == true,
+                  case let .preview(owner, item) = sheet, owner === first,
+                  item.sftpPath == report.path, item.value == "/work/报告 v2.HTML", item.line == 4
+            else { mark("Wrapped HTML preview failed"); return }
+            await shot("HTML")
+            sheet = nil
+            surface.feed(text: "\r\n\u{1b}]8;;file:///work/Release.md\u{7}Release notes\u{1b}]8;;\u{7}")
+            let label = grid.getCursorLocation()
+            guard surface.handleContentTap?(label.x - 2, label.y) == true,
+                  case let .preview(tab, note) = sheet, tab === first, note.sftpPath == notes.path
+            else { mark("Named Markdown preview failed"); return }
+            await shot("Markdown")
+            sheet = nil
             surface.feed(text: "\u{1b}[?1000l\u{1b}[?1006l")
             let browser = AgentBrowser()
             let request = Data("\u{1b}]\(AgentBrowser.osc);\(browser.id);\(target)\u{7}".utf8)
@@ -348,9 +393,6 @@ extension Workspace {
             await shot("Files")
             sheet = .preview(first, reference)
             await shot("Preview")
-            guard let notesPath = notes.path else { mark("Missing Markdown file"); return }
-            sheet = .preview(first, TerminalReference(value: notesPath, tab: first))
-            await shot("Markdown")
             let text = Data("Update session recovery.\n".utf8)
             let stage = try StagedFile(bytes: text, name: "Release notes.txt")
             let provider = NSItemProvider()

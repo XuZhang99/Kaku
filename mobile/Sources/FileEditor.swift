@@ -2,10 +2,34 @@ import SwiftUI
 
 struct FileEditor: View {
     @EnvironmentObject private var app: Workspace
-    @Environment(\.dismiss) private var dismiss
     let tab: RemoteTab
     let item: TerminalReference
     var changed: (() -> Void)?
+
+    var body: some View {
+        FileContent(app: app, tab: tab, item: item, theme: app.theme,
+                    connected: tab.phase == .connected, changed: changed)
+            .equatable()
+    }
+}
+
+// A new peer or terminal update shouldn't rebuild an open menu, interrupt a
+// segmented control mid-tap or tokenize the entire file again. Compare snapshots
+// of the display inputs, since app and tab are mutable reference types.
+private struct FileContent: View, Equatable {
+    @Environment(\.dismiss) private var dismiss
+    let app: Workspace
+    let tab: RemoteTab
+    let item: TerminalReference
+    let theme: Theme
+    let connected: Bool
+    let changed: (() -> Void)?
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.app === rhs.app && lhs.tab === rhs.tab && lhs.item.id == rhs.item.id &&
+            lhs.theme.id == rhs.theme.id && lhs.connected == rhs.connected
+    }
+
     @State private var path = ""
     @State private var version: String?
     @State private var original = ""
@@ -30,7 +54,7 @@ struct FileEditor: View {
         NavigationStack {
             VStack(spacing: 0) {
                 if let error {
-                    Text(error).font(.footnote).foregroundStyle(app.theme.caution)
+                    Text(error).font(.footnote).foregroundStyle(theme.caution)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(12)
                 }
                 if loading { Spacer(); ProgressView("Opening file"); Spacer() }
@@ -39,39 +63,39 @@ struct FileEditor: View {
                         Label("Preview unavailable", systemImage: "doc.text.magnifyingglass")
                     } actions: {
                         Button("Try again") { Task { await load() } }
+                        if item.sftpPath != nil {
+                            Button("File reference") { app.show(.reference(item)) }
+                        }
                     }
                 } else if editing {
                     HStack {
-                        Text("\(text.utf8.count) bytes").foregroundStyle(valid ? Ink.secondary : app.theme.caution)
-                        if dirty { Text("Modified").foregroundStyle(app.theme.caution) }
+                        Text("\(text.utf8.count) bytes").foregroundStyle(valid ? Ink.secondary : theme.caution)
+                        if dirty { Text("Modified").foregroundStyle(theme.caution) }
                         Spacer()
                         Button("Preview") {
                             showingSource = false
                             editing = false
                         }
-                    }.font(.footnote).padding(12).background(app.theme.surface)
+                    }.font(.footnote).padding(12).background(theme.surface)
                     TextEditor(text: $text).font(.system(size: 14, design: .monospaced))
                         .accessibilityIdentifier("file.contents")
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                         .scrollContentBackground(.hidden).padding(.horizontal, 8)
                 } else if let kind = DocumentKind(path: filename) {
-                    Picker("View", selection: $showingSource) {
-                        Text("Preview").tag(false)
-                        Text("Source").tag(true)
-                    }
-                    .pickerStyle(.segmented).padding(.horizontal, 16).padding(.vertical, 8)
+                    DocumentControls(kind: kind, showingSource: $showingSource).id(kind)
                     if showingSource {
-                        SourceView(text, line: item.line, column: item.column)
+                        SourceView(text, theme: theme, line: item.line, column: item.column)
                     } else {
-                        DocumentPreview(kind: kind, text: text, theme: app.theme) { url in
+                        DocumentPreview(kind: kind, text: text, theme: theme) { url in
                             if app.settings.openLinks { link = TerminalReference.web(url.absoluteString, tab: tab) }
                         }
+                        .id(kind) // Saving a copy can switch between Markdown and HTML.
                     }
                 } else {
-                    SourceView(text, line: item.line, column: item.column)
+                    SourceView(text, theme: theme, line: item.line, column: item.column)
                 }
             }
-            .background(app.theme.base)
+            .background(theme.base)
             .navigationTitle(filename).navigationBarTitleDisplayMode(.inline)
             .interactiveDismissDisabled(dirty || uploading)
             .toolbar {
@@ -81,7 +105,7 @@ struct FileEditor: View {
                 if version != nil {
                     ToolbarItemGroup(placement: .primaryAction) {
                         if dirty {
-                            Button("Save") { confirmSave = true }.disabled(!valid || uploading || tab.phase != .connected)
+                            Button("Save") { confirmSave = true }.disabled(!valid || uploading || !connected)
                         } else if !editing {
                             Button("Edit") { editing = true }
                         }
@@ -96,8 +120,14 @@ struct FileEditor: View {
                             }
                             Button("Copy text", systemImage: "doc.on.clipboard") { UIPasteboard.general.string = text }
                             Button("Copy remote path", systemImage: "link") { UIPasteboard.general.string = path }
+                            if item.sftpPath != nil {
+                                Button("File reference", systemImage: "doc.text.magnifyingglass") {
+                                    app.show(.reference(item))
+                                }.disabled(dirty)
+                            }
                             ShareLink(item: text)
-                        } label: { Image(systemName: "ellipsis.circle") }.disabled(uploading)
+                        } label: { Image(systemName: "ellipsis.circle") }
+                        .accessibilityLabel("File actions").disabled(uploading)
                     }
                 }
             }
@@ -127,8 +157,9 @@ struct FileEditor: View {
         error = nil
         defer { loading = false }
         do {
-            let result = try await app.file("read", on: tab, path: path.isEmpty ? item.value : path)
-            path = result.path ?? item.value
+            let target = path.isEmpty ? item.sftpPath ?? item.value : path
+            let result = try await app.file("read", on: tab, path: target)
+            path = result.path ?? target
             version = result.revision
             original = String(decoding: result.data ?? Data(), as: UTF8.self)
             text = original
@@ -152,5 +183,52 @@ struct FileEditor: View {
             if !dirty { editing = false }
             changed?()
         } catch { self.error = error.localizedDescription }
+    }
+}
+
+private struct DocumentControls: View {
+    let kind: DocumentKind
+    @Binding var showingSource: Bool
+    @State private var previewInfo = false
+
+    var body: some View {
+        HStack {
+            DocumentMode(kind: kind, showingSource: $showingSource)
+                .frame(maxWidth: .infinity)
+            if kind == .html {
+                Button("About static preview", systemImage: "info.circle") { previewInfo = true }
+                    .labelStyle(.iconOnly).frame(minWidth: 32, minHeight: 32)
+                    .popover(isPresented: $previewInfo) {
+                        Text("Kaku displays this HTML file with its embedded styles and images. Scripts and external resources are blocked.")
+                            .font(.callout).padding().frame(idealWidth: 270)
+                            .presentationCompactAdaptation(.popover)
+                    }
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 8)
+    }
+}
+
+// SwiftUI's segmented Picker can reapply its old selection between touch-down
+// and touch-up when live SSH output invalidates the workspace. Let UIKit finish
+// tracking, and only change the selected segment for an actual mode change.
+private struct DocumentMode: UIViewRepresentable {
+    let kind: DocumentKind
+    @Binding var showingSource: Bool
+
+    func makeUIView(context: Context) -> UISegmentedControl {
+        let control = UISegmentedControl(items: [kind == .html ? "Static preview" : "Preview", "Source"])
+        control.addAction(UIAction { action in
+            guard let control = action.sender as? UISegmentedControl else { return }
+            showingSource = control.selectedSegmentIndex == 1
+        }, for: .valueChanged)
+        return control
+    }
+
+    func updateUIView(_ control: UISegmentedControl, context: Context) {
+        let index = showingSource ? 1 : 0
+        if !control.isTracking, control.selectedSegmentIndex != index {
+            control.selectedSegmentIndex = index
+        }
     }
 }

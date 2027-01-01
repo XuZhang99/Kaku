@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -190,12 +191,18 @@ func TestTailnet(t *testing.T) {
 		}
 	}()
 	if file := os.Getenv("KAKU_SIM_FIXTURE"); file != "" {
+		// A remote preview must never request its own external resources.
+		sink := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_ = os.WriteFile(file+".fetched", []byte(r.URL.Path), 0600)
+			w.WriteHeader(http.StatusNoContent)
+		}))
+		defer sink.Close()
 		port, identity, muxPin := newMuxFixture(t)
 		if err := os.WriteFile(file+".key", identity, 0600); err != nil {
 			t.Fatal(err)
 		}
 		passwordPort, passwordPin := newPasswordFixture(t, nil)
-		fixture := fmt.Sprintf("%s\n%s\n%s\n%d\n%s\n%d\n%s\n", url, host, pin, port, muxPin, passwordPort, passwordPin)
+		fixture := fmt.Sprintf("%s\n%s\n%s\n%d\n%s\n%d\n%s\n%s\n", url, host, pin, port, muxPin, passwordPort, passwordPin, sink.URL)
 		if err := os.WriteFile(file, []byte(fixture), 0600); err != nil {
 			t.Fatal(err)
 		}

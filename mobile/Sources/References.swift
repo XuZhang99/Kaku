@@ -8,14 +8,19 @@ struct TerminalReference: Identifiable {
     var line: Int?
     var column: Int?
     var tab: RemoteTab?
+    // Freeze the resolved path at tap time, but keep the original spelling for
+    // Copy, Share and Add to Agent draft in the file reference panel.
+    var sftpPath: String?
 
     static func web(_ raw: String, tab: RemoteTab? = nil) -> TerminalReference? {
         guard let url = BrowserLink.url(raw) else { return nil }
         return TerminalReference(value: raw, url: url, tab: tab)
     }
 
+    // Single quotes, double quotes and Markdown backticks can enclose a
+    // filename containing spaces. Only match the same delimiter at both ends.
     private static let path = try! NSRegularExpression(
-        pattern: #"(?<![\p{L}\p{N}_@:./-])(?:"([^"\r\n]{1,1024})"|'([^'\r\n]{1,1024})'|((?:(?:~|\.\.?)?/|[\p{L}\p{N}_.+-]+/)[\p{L}\p{N}_.+@%/-]+|[\p{L}\p{N}_.+-]+\.[a-zA-Z][a-zA-Z0-9]{0,10}))(?:(?::|\()(\d{1,8})(?:[,:](\d{1,8}))?\)?|, line (\d{1,8}))?"#)
+        pattern: #"(?<![\p{L}\p{N}_@:./-])(?:(["'\x60])([^\r\n]{1,1024}?)\1|((?:(?:~|\.\.?)?/|[\p{L}\p{N}_.+-]+/)[\p{L}\p{N}_.+@%/-]+|[\p{L}\p{N}_.+-]+\.[a-zA-Z][a-zA-Z0-9]{0,10}(?![\w+-])))(?:(?::|\(|#L)(\d{1,8})(?:[,:C](\d{1,8}))?\)?|, line (\d{1,8}))?"#)
 
     static func file(in text: String, at index: Int, tab: RemoteTab? = nil) -> TerminalReference? {
         let source = text as NSString
@@ -26,11 +31,14 @@ struct TerminalReference: Identifiable {
                 let range = match.range(at: n)
                 return range.location == NSNotFound ? nil : source.substring(with: range)
             }
-            guard let file = group(1) ?? group(2) ?? group(3), file.contains("/") || file.contains("."),
+            guard var file = group(2) ?? group(3), file.contains("/") || file.contains("."),
                   !file.contains("://"), !file.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains)
             else { continue }
             let row = (group(4) ?? group(6)).flatMap(Int.init)
-            if !file.contains("/") && row == nil && file.first?.isNumber == true { continue }
+            if group(3) != nil, file.hasSuffix("."), DocumentKind(path: String(file.dropLast())) != nil {
+                file.removeLast()
+            }
+            if !file.contains("/") && row == nil && file.first?.isNumber == true && DocumentKind(path: file) == nil { continue }
             return TerminalReference(value: file, line: row, column: group(5).flatMap(Int.init), tab: tab)
         }
         return nil
@@ -43,17 +51,15 @@ extension Workspace {
         let grid = source.getTerminal()
         guard (0..<grid.rows).contains(row), (0..<grid.cols).contains(column) else { return false }
         let tab = sessions.first(where: { $0.terminal === source })
-        if let raw = grid.link(at: .screen(Position(col: column, row: row)), mode: .explicitAndImplicit),
-           BrowserLink.hasWebScheme(raw) {
-            // A rejected web address must not become a server click or a file.
-            guard let link = TerminalReference.web(raw, tab: tab) else { return true }
-            focus(source)
-            show(.reference(link))
-            return true
+        let point = Terminal.LinkLookupLocation.screen(Position(col: column, row: row))
+        if let raw = grid.link(at: point, mode: .explicitAndImplicit) {
+            // An OSC 8 label is arbitrary text. Only inspect its actual target.
+            if BrowserLink.hasWebScheme(raw) || raw.prefix(5).lowercased() == "file:" ||
+                grid.link(at: point, mode: .explicitOnly) != nil {
+                return openLink(raw, tab: tab, source: source)
+            }
+            if raw.contains("://") { return false }
         }
-        // Codex, Claude Code and tmux need ordinary clicks, even when their
-        // controls happen to look like file paths.
-        guard !source.reportsMousePress else { return false }
         // Join soft wraps. Convert grid columns to UTF-16 only after skipping
         // the extra cell of wide characters, including CJK and emoji.
         let hit = grid.buffer.yDisp + row
@@ -68,15 +74,47 @@ extension Workspace {
             }
             text += line.translateToString(trimRight: true, skipNullCellsFollowingWide: true)
         }
+        if let target = DocumentPath.inlineTarget(in: text, at: index) {
+            if openLink(target, tab: tab, source: source) { return true }
+            if target.contains("://") { return false }
+        }
         guard let file = TerminalReference.file(in: text, at: index, tab: tab) else { return false }
+        if previewDocument(file, from: source) { return true }
+        // Other file-like controls still belong to Codex, Claude Code or tmux.
+        guard !source.reportsMousePress else { return false }
         focus(source)
         show(.reference(file))
         return true
     }
 
+    private func openLink(_ raw: String, tab: RemoteTab?, source: TerminalView) -> Bool {
+        if BrowserLink.hasWebScheme(raw) {
+            // A rejected web address must not become a server click or a file.
+            guard let link = TerminalReference.web(raw, tab: tab) else { return true }
+            focus(source)
+            show(.reference(link))
+            return true
+        }
+        guard let tab else { return false }
+        let hosts = [tab.destination.host, tab.destination.peer?.name].compactMap { $0 }
+        guard let path = DocumentPath(link: raw, hosts: hosts) else { return false }
+        return previewDocument(TerminalReference(value: path.value, line: path.line, column: path.column, tab: tab),
+                               from: source)
+    }
+
+    private func previewDocument(_ file: TerminalReference, from source: TerminalView) -> Bool {
+        guard let tab = file.tab, tab.phase == .connected, DocumentKind(path: file.value) != nil,
+              FileLocations.valid(file.value), !file.value.hasPrefix("//"), !file.value.contains(":") else { return false }
+        var remote = file
+        remote.sftpPath = remotePath(file.value, tab: tab)
+        focus(source)
+        show(.preview(tab, remote))
+        return true
+    }
+
     func requestOpenLink(source: TerminalView, link: String, params: [String: String]) {
-        guard settings.openLinks, source === terminal, sheet == nil, let item = TerminalReference.web(link, tab: active) else { return }
-        show(.reference(item))
+        guard settings.openLinks, source === terminal, sheet == nil else { return }
+        _ = openLink(link, tab: active, source: source)
     }
 
     func requestBrowser(source: TerminalView, bytes: ArraySlice<UInt8>) {
@@ -126,14 +164,14 @@ struct ReferencePanel: View {
                     }
                     if let col = item.column { LabeledContent("Column", value: String(col)) }
                     if item.url == nil, let tab = item.tab {
-                        let remote = app.remotePath(item.value, tab: tab)
+                        let remote = item.sftpPath ?? app.remotePath(item.value, tab: tab)
                         if remote != item.value {
                             Text("SSH path").foregroundStyle(.secondary)
                             Text(remote).font(.footnote.monospaced()).textSelection(.enabled)
                         }
                         Button("View or edit over SFTP", systemImage: "doc.text") {
                             var source = item
-                            source.value = remote
+                            source.sftpPath = remote
                             app.show(.preview(tab, source))
                         }.disabled(tab.phase != .connected)
                         Button("Open containing folder", systemImage: "folder") {

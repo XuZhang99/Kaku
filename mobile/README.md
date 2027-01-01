@@ -29,7 +29,7 @@ Use **⌘** in the header or **⇧⌘P** for a searchable list of actions and se
 - **⌘F** finds text across the terminal buffer. Use the magnifying glass for case-sensitive and regex modes. Move between matches using the up and down arrows. **⌘K** clears scrollback.
 - Swipe vertically with one finger to scroll. When Codex or another terminal app requests mouse input, Kaku sends wheel events at the starting point of the swipe. A fast flick coasts briefly. Touch the terminal to stop it, or enable Reduce Motion to disable that extra movement. Drag horizontally to begin a mouse drag.
 - Hold a word for half a second to select it locally, even inside Codex. On supported devices, a light tap marks the first selected text. Turn it off in **Settings → Haptic feedback**. Keep holding and drag to extend the selection, or lift your finger and move either handle. Use **Copy**, **Share** or **Clear** in the shortcut bar. Swipe away from the handles to resume scrolling in Codex. Hold blank space for **Paste**.
-- Tap a web address or a labeled terminal hyperlink to inspect the destination. Web links open on your iPhone or iPad even when the remote app uses mouse reporting. Other clicks still reach the app. File references include line and column information when present. You can copy or share selected terminal output, or add it to a remote session's Agent draft.
+- Tap a web address to inspect the destination. Web links and Markdown or HTML file previews work on your iPhone or iPad even when the remote app uses mouse reporting. Other clicks still reach the app. File references include line and column information when present. You can copy or share selected terminal output, or add it to a remote session's Agent draft.
 - In **Settings → Shortcut bar**, choose Shell, Vim, tmux or Agents. Customize a preset to reorder keys or add control sequences.
 
 ## Code snippets
@@ -119,8 +119,10 @@ Open **Remote files** (⌘O) on a connected tab. The server must provide SFTP. T
 
 - **Upload** (⌘U) accepts Files, photos, screenshots and pasted images. Drop one file or image onto a remote pane to prepare an upload. Review the host, filename and directory before confirming. Photos may include location metadata. Files cannot exceed 256 MB. Progress and cancellation apply to the current transfer.
 - Existing names are protected against accidental replacement. An optional paste uses the quoted path returned by the connected session. It checks the session and connection attempt again and does not add Return. Use **Folders & container paths** to map a host directory to an existing shared container mount. This also maps file references back to SSH paths. No Docker commands run.
-- Tap a UTF-8 text file up to 512 KB to preview or edit it. A tapped terminal path opens a confirmation view first. Relative paths use the remote OSC 7 directory, the project folder or the SSH home. The browser skips control characters in filenames and does not preview symbolic links or special files.
+- Tap a UTF-8 text file up to 512 KB to preview or edit it. Relative paths use the remote OSC 7 directory, the project folder or the SSH home. The browser skips control characters in filenames and does not preview symbolic links or special files.
+- With **Settings → Open links & paths** enabled, tap a Markdown or HTML path in a connected terminal, including Codex or Claude Code, to read it directly over SFTP. Named OSC 8 file links work too. Choose **… → File reference** for the original path, containing folder and draft actions. Other terminal files keep their confirmation step outside mouse mode. Web addresses ending in .html still open the link confirmation.
 - Markdown opens as one selectable reading page with headings, lists, tables, quotes and code blocks. Swipe wide tables or code sideways. Choose **Source** to see the original text and jump to a line. **Edit → Preview** shows your draft without saving it. The reader displays image descriptions and treats embedded HTML as text. Tap a web link to inspect its address before opening it.
+- **Static preview** shows .html and .htm files locally, including embedded CSS, SVG and data images. Only the selected document is read. Scripts, form submissions, redirects and external resources are blocked. A page that depends on JavaScript or separate assets can look incomplete. For best results ask Codex for a self-contained HTML file. Use **Source** to inspect the file or **Edit** to change it.
 - A save compares the current content to the version opened, preserves ordinary permission bits and uses a sibling temporary file with the SFTP POSIX rename extension. Concurrent modifications after this check are still possible. Replacing an inode may change ownership or extended metadata. Use **Save a copy** when the original changed or atomic replacement is unavailable. After losing a connection, check the destination before retrying.
 
 ## Git diff
@@ -143,7 +145,7 @@ Tests/ui.sh "$UDID"
 Tests/simulator.sh "$UDID"
 ```
 
-The host script runs Swift checks for the local console, pane layouts, agent reports, saved servers, snippet migration and paste safety, and wheel momentum at 30, 60 and 120 Hz. It also verifies Go modules, runs vet and enables the race detector for the network tests.
+The host script runs Swift checks for the local console, pane layouts, agent reports, document links, Markdown formatting, saved servers, snippet migration and paste safety, and wheel momentum at 30, 60 and 120 Hz. It also verifies Go modules, runs vet and enables the race detector for the network tests.
 
 The UI script runs XCUITest on an isolated app identifier. It exercises search, external keyboard shortcuts, the SSH form, saved servers, split picker, Tailscale, alternate app icons, themes and Settings. It creates, saves, searches, edits, inserts and deletes snippets. A test-only terminal captures bytes from real gestures with Codex mouse modes enabled and checks flicks, native scrollback during output, dragging and text selection. Both simulator scripts remove their test apps afterwards. Run the scripts sequentially and use one device at a time for hardware keyboard tests.
 
@@ -154,6 +156,8 @@ The suite checks the outline symbols and captures Settings in light and dark mod
 The simulator also compares the scrolling row layers with a full Core Graphics render. It checks box drawing, emoji, mixed scripts, color changes and row reuse after a terminal scroll.
 
 Browser tests use a local pseudo-terminal with stub CLIs, a fixed SSH exchange and a test-only iOS URL handler. They check forwarded requests, tap delivery with mouse tracking enabled, cancellation, URL validation and cleanup without opening external websites.
+
+The document tests tap plain and labeled paths with mouse tracking enabled. They check text selection during terminal output, source line jumps, unsaved edits, link confirmation and inline script blocking. The SFTP smoke test serves a page with external resources and a redirect pointing to a local listener. Any request to that listener fails the test.
 
 ## Attribution
 

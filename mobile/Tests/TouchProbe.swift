@@ -41,33 +41,54 @@ struct UITestHome: View {
 // separately exercises the same path through the SFTP server.
 private struct DocumentProbe: View {
     @EnvironmentObject private var app: Workspace
+    @StateObject private var recorder = TouchRecorder()
     private static let markdown = DocumentFixtures.markdown + String(repeating: "\n\nMore server output.", count: 50) + "\n\nEnd of report"
 
     var body: some View {
         TerminalHome()
             .safeAreaInset(edge: .top) {
-                Button("Markdown") {
-                    guard let tab = app.active else { return }
-                    app.show(.preview(tab, TerminalReference(value: "/project/Release.md", line: 3, tab: tab)))
-                }
+                HStack {
+                    Button("Markdown") {
+                        guard let tab = app.active else { return }
+                        app.show(.preview(tab, TerminalReference(value: "/project/Release.md", line: 3, tab: tab)))
+                    }
+                    Button("HTML") { recorder.paint("Report.html", in: app.terminal) }
+                    Button("Named file") {
+                        let link = "file:///project/%E6%8A%A5%E5%91%8A%20v2.HTML#L4"
+                        recorder.paint("\u{1b}]8;;\(link)\u{7}View build\u{1b}]8;;\u{7}", in: app.terminal)
+                    }
+                    Text(recorder.bytes.isEmpty ? "No click" : "Clicked")
+                }.font(.footnote)
             }
             .task {
                 let tab = app.addTab(Destination(host: "dev.example", port: 22, user: "dev", peer: nil, tmux: ""))
                 tab.phase = .connected
+                tab.activity.cwd = "/project"
+                tab.terminal.getTerminal().setCursorStyle(.steadyBlock)
+                tab.terminal.terminalDelegate = recorder
                 app.select(tab)
                 var tick = 0
                 while !Task.isCancelled {
                     if case let .preview(_, item) = app.sheet, let id = app.fileCalls.keys.first {
-                        app.fileReply(FileReply(id: id, path: item.value, revision: "v1", error: nil, entries: nil,
-                                                data: Data(Self.markdown.utf8), bytes: nil, total: nil, truncated: nil),
+                        let text: String
+                        let target = item.sftpPath ?? item.value
+                        switch target {
+                        case "/project/Release.md": text = Self.markdown
+                        case "/project/Report.html", "/project/报告 v2.HTML": text = DocumentFixtures.html
+                        default: text = "Unexpected path"
+                        }
+                        app.fileReply(FileReply(id: id, path: target, revision: "v1", error: nil, entries: nil,
+                                                data: Data(text.utf8), bytes: nil, total: nil, truncated: nil),
                                       from: tab, progress: false)
                     }
-                    if tick.isMultiple(of: 6) {
+                    // Bursts overlap touch-down and touch-up. Include idle
+                    // intervals so XCTest can settle an open native menu.
+                    if app.sheet != nil, tick % 48 < 32 {
                         tab.terminal.feed(text: "Building \(tick)\r\n")
                         app.objectWillChange.send()
                     }
                     tick += 1
-                    do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+                    do { try await Task.sleep(for: .milliseconds(55)) } catch { return }
                 }
             }
     }
@@ -140,11 +161,7 @@ private struct LinkProbe: View {
     }
 
     private func paint(_ line: String) {
-        let terminal = app.terminal
-        _ = terminal.becomeFirstResponder()
-        terminal.feed(text: "\u{1b}[?1049h\u{1b}[?1000h\u{1b}[?1002h\u{1b}[?1006h\u{1b}[2J\u{1b}[H")
-        terminal.feed(text: String(repeating: line + "\r\n", count: terminal.getTerminal().rows - 1))
-        recorder.bytes = []
+        recorder.paint(line, in: app.terminal)
         opened = "None"
     }
 }
@@ -231,6 +248,12 @@ private final class TouchRecorder: ObservableObject, TerminalViewDelegate {
     @Published var bytes: [UInt8] = []
     @Published var impacts: [String] = []
     var coasted = false
+    @MainActor func paint(_ line: String, in terminal: TerminalView) {
+        _ = terminal.becomeFirstResponder()
+        terminal.feed(text: "\u{1b}[?1049h\u{1b}[?1000h\u{1b}[?1002h\u{1b}[?1006h\u{1b}[2J\u{1b}[H")
+        terminal.feed(text: String(repeating: line + "\r\n", count: terminal.getTerminal().rows - 1))
+        bytes = []
+    }
     func send(source: TerminalView, data: ArraySlice<UInt8>) {
         // Ticks after every pan has reset are from the display link.
         if data.starts(with: "\u{1b}[<6".utf8),

@@ -61,6 +61,44 @@ import XCTest
         app.buttons["Done"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Release.md"].waitForExistence(timeout: 5))
     }
+
+    func testTapHTMLInMouseMode() {
+        if app.buttons["sidebar.find"].exists { app.buttons["Toggle sidebar"].tap() }
+        for (name, filename) in [("HTML", "Report.html"), ("Named file", "报告 v2.HTML")] {
+            app.buttons[name].tap()
+            _ = app.keyboards.firstMatch.waitForExistence(timeout: 2)
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.36))
+                .withOffset(CGVector(dx: 49, dy: 0)).tap()
+            XCTAssertTrue(app.navigationBars[filename].waitForExistence(timeout: 5))
+            let page = app.webViews.firstMatch
+            XCTAssertTrue(page.staticTexts["Build performance"].waitForExistence(timeout: 8))
+            XCTAssertTrue(page.staticTexts["98.4%"].exists)
+            XCTAssertFalse(page.staticTexts["Script executed"].exists)
+            XCTAssertFalse(app.keyboards.firstMatch.exists)
+            XCTAssertTrue(app.buttons["About static preview"].exists)
+            app.buttons["Source"].tap()
+            XCTAssertTrue(app.staticTexts["<!doctype html>"].waitForExistence(timeout: 5))
+            if name == "Named file" {
+                XCTAssertTrue(app.staticTexts["Line 4"].exists)
+                // A session update between touch-down and touch-up must not
+                // reset either selection while switching back and forth.
+                app.buttons["Static preview"].tap()
+                XCTAssertTrue(page.staticTexts["98.4%"].waitForExistence(timeout: 5))
+                app.buttons["Source"].tap()
+                XCTAssertTrue(app.staticTexts["Line 4"].waitForExistence(timeout: 5))
+            } else {
+                app.buttons["File actions"].tap()
+                app.buttons["File reference"].firstMatch.tap()
+                XCTAssertTrue(app.navigationBars["File reference"].waitForExistence(timeout: 5))
+                XCTAssertTrue(app.staticTexts["Report.html"].exists)
+                XCTAssertTrue(app.staticTexts["/project/Report.html"].exists)
+                app.buttons["View or edit over SFTP"].firstMatch.tap()
+                XCTAssertTrue(page.staticTexts["Build performance"].waitForExistence(timeout: 8))
+            }
+            app.buttons["Close"].tap()
+            XCTAssertTrue(app.staticTexts["No click"].waitForExistence(timeout: 5))
+        }
+    }
 }
 
 @MainActor final class BrowserUITests: XCTestCase {
