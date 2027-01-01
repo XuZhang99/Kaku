@@ -1,4 +1,3 @@
-#if os(macOS) || os(iOS) || os(visionOS)
 import CoreGraphics
 import Foundation
 
@@ -122,4 +121,3 @@ struct PowerlineRenderItem {
     let codePoint: UInt32
     let foregroundColor: TTColor
 }
-#endif

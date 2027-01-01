@@ -5,17 +5,7 @@
 //
 
 import Foundation
-#if canImport(Musl)
-// The Swift Static Linux SDK builds against musl, where the C library module
-// is `Musl` and `Glibc` does not exist.
-import Musl
-#elseif canImport(Glibc)
-import Glibc
-#elseif os(Windows)
-import WinSDK
-#else
 import Darwin
-#endif
 #if canImport(Compression)
 import Compression
 #endif
@@ -26,10 +16,8 @@ import CoreGraphics
 import ImageIO
 #endif
 
-#if !os(Windows)
 @_silgen_name("shm_open")
 private func swiftShmOpen(_ name: UnsafePointer<CChar>, _ oflag: Int32, _ mode: mode_t) -> Int32
-#endif
 
 struct KittyPlacementContext {
     var imageId: UInt32?
@@ -1047,9 +1035,6 @@ extension Terminal {
     }
 
     private func loadKittyFilePayload(control: KittyGraphicsControl, base64Payload: [UInt8], temporary: Bool) -> (payload: KittyGraphicsPayload?, errorMessage: String?) {
-        #if os(Windows)
-        return (nil, "ENOTSUP: unsupported transmission")
-        #else
         guard let pathData = decodeKittyBase64Payload(base64Payload), !pathData.isEmpty else {
             return (nil, "EINVAL: bad payload")
         }
@@ -1087,13 +1072,9 @@ extension Terminal {
             return (nil, "EINVAL: bad payload")
         }
         return (payload, nil)
-        #endif
     }
 
     private func loadKittySharedMemoryPayload(control: KittyGraphicsControl, base64Payload: [UInt8]) -> (payload: KittyGraphicsPayload?, errorMessage: String?) {
-        #if os(Windows)
-        return (nil, "ENOTSUP: unsupported transmission")
-        #else
         guard let pathData = decodeKittyBase64Payload(base64Payload), !pathData.isEmpty else {
             return (nil, "EINVAL: bad payload")
         }
@@ -1124,7 +1105,6 @@ extension Terminal {
             return (nil, "EINVAL: bad payload")
         }
         return (payload, nil)
-        #endif
     }
 
     private func kittyExpectedDataSize(control: KittyGraphicsControl) -> Int? {
@@ -1146,11 +1126,6 @@ extension Terminal {
         }
     }
 
-    #if os(Windows)
-    private func resolveKittyRealPath(_ path: String) -> String? {
-        nil
-    }
-    #else
     private func resolveKittyRealPath(_ path: String) -> String? {
         return path.withCString { cstr -> String? in
             var buffer = [CChar](repeating: 0, count: Int(PATH_MAX))
@@ -1160,7 +1135,6 @@ extension Terminal {
             return String(cString: buffer)
         }
     }
-    #endif
 
     private func isKittySafePath(_ path: String) -> Bool {
         if path.hasPrefix("/proc/") || path.hasPrefix("/sys/") {
@@ -1173,9 +1147,6 @@ extension Terminal {
     }
 
     private func isKittyTrustedTemporaryPath(_ path: String) -> Bool {
-        #if os(Windows)
-        return false
-        #else
         guard let configured = options.kittyGraphics.trustedTemporaryDirectory,
               configured.isFileURL else {
             return false
@@ -1193,10 +1164,8 @@ extension Terminal {
         }
         let prefix = resolvedDirectory.hasSuffix("/") ? resolvedDirectory : resolvedDirectory + "/"
         return path.hasPrefix(prefix)
-        #endif
     }
 
-    #if !os(Windows)
     private func readKittyFileData(path: String, offset: Int, size: Int, deleteAfterRead: Bool) -> Data? {
         guard offset >= 0, size >= 0 else {
             return nil
@@ -1267,17 +1236,11 @@ extension Terminal {
         }
         return data
     }
-    #endif
 
-    #if !os(Windows)
     /// A POSIX shared memory name: one leading slash, no other slash, and
     /// within the platform's length limit (the checks Ghostty makes).
     static func isPlausibleSharedMemoryName(_ name: String) -> Bool {
-        #if canImport(Darwin)
         let maxLength = 31   // PSHMNAMLEN, counting the slash
-        #else
-        let maxLength = 256  // the slash, then NAME_MAX
-        #endif
         let bytes = Array(name.utf8)
         guard bytes.count >= 2, bytes.count <= maxLength, bytes[0] == UInt8(ascii: "/") else {
             return false
@@ -1342,7 +1305,6 @@ extension Terminal {
         let startPtr = map.advanced(by: start)
         return Data(bytes: startPtr, count: end - start)
     }
-    #endif
 
     private func displayKittyImage(payload: KittyGraphicsPayload, control: KittyGraphicsControl, imageId: UInt32?, imageNumber: UInt32?) -> Bool {
         let maxCells = kittyMaxPlacementCellsLimit

@@ -164,4 +164,6 @@ The document tests tap plain and labeled paths with mouse tracking enabled. They
 
 ## Attribution
 
-Kaku at 02e4f4a5 supplied the desktop palette, the original prompt mark and JetBrains Mono font. The mobile icons use layered SVG artwork in Resources/AppIcon*.icon. After editing them with Icon Composer, run `Tools/render-icon-previews.sh` with Xcode 27 to refresh the Settings previews. The SwiftTerm integration follows the native approach in Kaku's historical 7fdb6d12 client with a separate transport. Packages/SwiftTerm contains v1.21.0 library sources with a static build identity and a library-only manifest. See Resources/Notices.txt, Resources/NetworkNotices.txt and Packages/SwiftTerm/LICENSE.
+Kaku revision `02e4f4a5` supplied the original palettes, prompt mark and JetBrains Mono font. The mobile icons use layered SVG artwork in `Resources/AppIcon*.icon`. After editing them with Icon Composer, run `Tools/render-icon-previews.sh` with Xcode 27 to refresh the Settings previews.
+
+[Packages/SwiftTerm](Packages/SwiftTerm) contains an iOS adaptation of SwiftTerm 1.21.0 with a static build identity. The app connects the UIKit terminal to its own transport. See the [bundled notices](Resources/Notices.txt), [network notices](Resources/NetworkNotices.txt) and [SwiftTerm license](Packages/SwiftTerm/LICENSE).

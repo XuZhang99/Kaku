@@ -4,7 +4,6 @@
 //
 //  How a terminal view responds to the BEL (0x07) control character.
 //
-#if os(macOS) || os(iOS) || os(visionOS)
 import Foundation
 
 /// How the terminal view responds to the bell (BEL, 0x07).
@@ -15,8 +14,7 @@ import Foundation
 public enum BellStyle: CaseIterable {
     /// The bell is ignored
     case none
-    /// The `TerminalViewDelegate.bell` method is invoked (the default
-    /// implementation beeps on macOS, produces haptic feedback on iOS)
+    /// Invokes `TerminalViewDelegate.bell`, which provides haptic feedback by default.
     case sound
     /// The terminal view flashes briefly
     case visual
@@ -52,4 +50,3 @@ public enum BellStyle: CaseIterable {
         self = match
     }
 }
-#endif

@@ -1994,14 +1994,8 @@ open class Terminal {
 
     /// Updates semantic interaction state for input delivered by a view.
     ///
-    /// Thread contract: this mutates the incremental scanner state and the
-    /// buffer's interaction state, so it must run on the terminal's processing
-    /// thread — the same thread that calls `feed`. GUI views send on that
-    /// thread; `HeadlessTerminal.send` marshals onto its effective queue
-    /// (`dispatchQueue ?? .main`) so this still runs, serialized with `feed`,
-    /// for hosts that forward pointer clicks (do not delete that hop as dead
-    /// code — it is the submission heuristic that keeps clicks from injecting
-    /// into a running program).
+    /// Run on the same thread as `feed` so the incremental scanner and
+    /// interaction state stay synchronized when forwarding pointer events.
     func registerUserInput(_ data: ArraySlice<UInt8>) {
         // A wrong suspension costs one dead click; a wrong arm injects bytes
         // into a child process. Heuristics only ever move toward `submitted`,
@@ -4742,7 +4736,7 @@ open class Terminal {
                 break;
             case 26:
                 // Requests keyboard type
-                // We respond "American keyboard", TODO: worth plugging something else?  Mac perhaps?
+                // Report the US keyboard layout.
                 sendResponse(cc.CSI, "?27;1;0;0n")
 
                 break;

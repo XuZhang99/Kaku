@@ -6,7 +6,6 @@
 //  https://www.unicode.org/Public/17.0.0/ucd/BidiMirroring.txt
 //
 
-#if os(macOS) || os(iOS) || os(visionOS) || os(macCatalyst)
 extension TerminalBidi {
     static let unicode17Mirror: [UInt32: UInt32] = [
         0x28: 0x29,
@@ -439,4 +438,3 @@ extension TerminalBidi {
         0xFF63: 0xFF62,
     ]
 }
-#endif

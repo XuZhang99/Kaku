@@ -1,17 +1,11 @@
 //
 //  iOSTerminalView.swift
 //
-// This is the AppKit version of the TerminalView and holds the state
-// variables in the `TerminalView` class, but as much of the terminal
-// implementation details live in the Apple/AppleTerminalView which
-// contains the shared AppKit/UIKit code
-//
-//  The indicator "//X" means that this code was commented out from the Mac version for the sake of
-//  porting and need to be audited.
+//  UIKit terminal state and gestures. See Apple/AppleTerminalView.swift
+//  for drawing and input handling.
 //  Created by Miguel de Icaza on 3/4/20.
 //
 
-#if os(iOS) || os(visionOS)
 import Foundation
 import UIKit
 import CoreText
@@ -33,7 +27,7 @@ public extension Notification.Name {
 }
 
 /**
- * TerminalView provides an AppKit/UIKit front-end to the `Terminal` terminal emulator.
+ * TerminalView provides a UIKit front-end to the `Terminal` terminal emulator.
  * It is up to a subclass to either wire the terminal emulator to a remote terminal
  * via some socket, to an application that wants to run with terminal emulation, or
  * wiring this up to a pseudo-terminal.
@@ -196,7 +190,6 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
 #endif
         }
     }
-    var accessibility: AccessibilityService = AccessibilityService()
     var search: SearchService!
     var debug: UIView?
     var pendingDisplay: Bool = false
@@ -393,12 +386,10 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
             suspendDisplayUpdates()
             return
         }
-#if os(iOS)
         if #available(iOS 15.0, *) {
             let rate = Float(window.windowScene?.screen.maximumFramesPerSecond ?? 60)
             link.preferredFrameRateRange = CAFrameRateRange(minimum: min(60, rate), maximum: rate, preferred: rate)
         }
-#endif
         if pendingDisplay { startDisplayUpdates() }
     }
 
@@ -504,7 +495,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         let bar = TerminalProgressBarView(frame: .zero)
         bar.isHidden = true
         addSubview(bar)
-        if #available(iOS 11.0, visionOS 1.0, *) {
+        if #available(iOS 11.0, *) {
             bar.translatesAutoresizingMaskIntoConstraints = false
             NSLayoutConstraint.activate([
                 bar.topAnchor.constraint(equalTo: frameLayoutGuide.topAnchor),
@@ -1333,19 +1324,19 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
 
     func setupLinkReportingInteractions ()
     {
-        if #available(iOS 13.4, visionOS 1.0, *) {
+        if #available(iOS 13.4, *) {
             let interaction = UIPointerInteraction(delegate: self)
             addInteraction(interaction)
             pointerInteraction = interaction
         }
-        if #available(iOS 13.0, visionOS 1.0, *) {
+        if #available(iOS 13.0, *) {
             let hover = UIHoverGestureRecognizer(target: self, action: #selector(handleHover(_:)))
             addGestureRecognizer(hover)
             hoverGesture = hover
         }
     }
 
-    @available(iOS 13.4, visionOS 1.0, *)
+    @available(iOS 13.4, *)
     public func pointerInteraction(_ interaction: UIPointerInteraction, regionFor request: UIPointerRegionRequest, defaultRegion: UIPointerRegion) -> UIPointerRegion?
     {
         lastPointerLocation = request.location
@@ -1428,21 +1419,12 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
     /// You can set this property to a UIView to be your input accessory, by default
     /// this is an instance of `TerminalAccessory`
     ///
-    #if os(visionOS)
-    public var inputAccessoryView: UIView? {
-        get { _inputAccessory }
-        set {
-            _inputAccessory = newValue
-        }
-    }
-    #else
     public override var inputAccessoryView: UIView? {
         get { _inputAccessory }
         set {
             _inputAccessory = newValue
         }
     }
-    #endif
 
     ///
     /// You can set this property to a UIView to be your input accessory, by default
@@ -1467,10 +1449,8 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         let short = UIDevice.current.userInterfaceIdiom == .phone
         let ta = TerminalAccessory(frame: CGRect(x: 0, y: 0, width: frame.width, height: short ? 36 : 48),
                                    inputViewStyle: .keyboard, container: self)
-        #if !os(visionOS)
         inputAssistantItem.leadingBarButtonGroups = []
         inputAssistantItem.trailingBarButtonGroups = []
-        #endif
         ta.sizeToFit()
         inputAccessoryView = ta
 
@@ -1497,9 +1477,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
     var _nativeFg, _nativeBg: TTColor!
     var settingFg = false, settingBg = false
     /**
-     * This will set the native foreground color to the specified native color (UIColor or NSColor)
-     * and will have this reflected into the underlying's terminal `foregroundColor` and
-     * `backgroundColor`
+     * Updates the corresponding color in the terminal palette.
      */
     public var nativeForegroundColor: UIColor {
         get { _nativeFg }
@@ -1513,9 +1491,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
     }
 
     /**
-     * This will set the native foreground color to the specified native color (UIColor or NSColor)
-     * and will have this reflected into the underlying's terminal `foregroundColor` and
-     * `backgroundColor`
+     * Updates the corresponding color in the terminal palette.
      */
     public var nativeBackgroundColor: UIColor {
         get { _nativeBg }
@@ -1824,8 +1800,6 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         // flush against the last line instead of over-scrolling past it.
         let offsetY = min(desiredY, maxContentOffsetY())
         setContentOffsetFromTerminal(CGPoint (x: 0, y: offsetY))
-        //Xscroller.doubleValue = scrollPosition
-        //Xscroller.knobProportion = scrollThumbsize
     }
 
 #if canImport(MetalKit)
@@ -1965,11 +1939,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
 
     func backingScaleFactor () -> CGFloat
     {
-        #if os(visionOS)
-        1.0
-        #else
         UIScreen.main.scale
-        #endif
     }
 
     override public func draw (_ dirtyRect: CGRect) {
@@ -1987,13 +1957,11 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
             return
         }
 
-        // Without these two lines, on font changes, some junk is being displayed
-        // Once we test the font change, we could disable these two lines, and
-        // enable the #if false in drawterminalContents that should be coping with this now
+        // Clear the previous glyphs when the font changes.
         effectiveNativeBackgroundColor.set ()
         context.fill ([dirtyRect])
 
-        // drawTerminalContents and CoreText expect the AppKit coordinate system
+        // Core Text expects a bottom-left origin.
         context.scaleBy (x: 1, y: -1)
         context.translateBy(x: 0, y: -frame.height)
 
@@ -3455,10 +3423,8 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
 extension TerminalViewDelegate {
     public func bell (source: TerminalView)
     {
-        #if os(iOS)
         let generator = UINotificationFeedbackGenerator()
         generator.notificationOccurred(.warning)
-        #endif
     }
 
     public func iTermContent (source: TerminalView, content: ArraySlice<UInt8>) {
@@ -3707,6 +3673,4 @@ extension TerminalView: UIAccessibilityReadingContent {
         t.feed(text: "🖐🏾 or 👩‍👩‍👦‍👦")
     }
 }
-#endif
-
 #endif

@@ -14,7 +14,6 @@
 //  shaping can merge glyphs, guaranteeing a 1:1 glyph-to-cell mapping. The visual
 //  order of cells is then recovered from the glyph positions of the CTLine.
 //
-#if os(macOS) || os(iOS) || os(visionOS) || os(macCatalyst)
 import Foundation
 import CoreText
 import CoreGraphics
@@ -971,4 +970,3 @@ enum TerminalBidi {
         return paragraphRevision(bounds, buffer: buffer)
     }
 }
-#endif

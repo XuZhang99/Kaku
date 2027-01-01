@@ -4,12 +4,11 @@
 //
 //  Created by Miguel de Icaza on 4/15/20.
 //
-#if os(macOS) || os(iOS) || os(visionOS)
 import Foundation
 
 extension NSAttributedString.Key {
-    static let fullBackgroundColor: NSAttributedString.Key = .init("SwiftTerm_fullBackgroundColor") // NSColor, default nil: no background
-    static let selectionBackgroundColor: NSAttributedString.Key = .init("SwiftTerm_selectionBackgroundColor") // NSColor, default nil: no background
+    static let fullBackgroundColor: NSAttributedString.Key = .init("SwiftTerm_fullBackgroundColor") // Optional UIColor for the background
+    static let selectionBackgroundColor: NSAttributedString.Key = .init("SwiftTerm_selectionBackgroundColor") // Optional UIColor for the background
 }
 
 extension NSMutableAttributedString {
@@ -27,5 +26,3 @@ extension NSRange {
         NSRange(location: NSNotFound, length: 0)
     }
 }
-
-#endif

@@ -1,11 +1,10 @@
 //
 //  AppleTerminalView.swift
 //
-// Shared code for UIKit and Appkit for the terminal view
+// Terminal view rendering and input for UIKit
 //
 //  Created by Miguel de Icaza on 4/21/20.
 //
-#if os(macOS) || os(iOS) || os(visionOS)
 import Foundation
 import CoreGraphics
 import CoreText
@@ -19,23 +18,13 @@ import SwiftUI
 
 let SwiftTermUnderlineStyleKey = NSAttributedString.Key("SwiftTermUnderlineStyle")
 
-#if os(iOS) || os(visionOS)
 import UIKit
 typealias TTColor = UIColor
 typealias TTFont = UIFont
 typealias TTRect = CGRect
 typealias TTBezierPath = UIBezierPath
 public typealias TTImage = UIImage
-#endif
 
-#if os(macOS)
-import AppKit
-typealias TTColor = NSColor
-typealias TTFont = NSFont
-typealias TTRect = CGRect
-typealias TTBezierPath = NSBezierPath
-public typealias TTImage = NSImage
-#endif
 
 /// Controls how links are discovered during pointer/hover tracking in terminal views.
 public enum LinkReporting {
@@ -114,11 +103,8 @@ struct PreparedRun {
     let attributes: NSDictionary
 }
 
-/// Cache of CGColors derived from drawing colors. Deriving a CGColor is
-/// expensive (macOS 26 runs EDR-headroom evaluation on every conversion), and
-/// the draw loops convert the same few colors repeatedly. Main-thread only,
-/// like the CoreGraphics draw path that uses it; cleared in colorsChanged so
-/// palette or appearance updates repopulate it.
+/// The draw loops repeatedly convert the same colors. This main-thread
+/// cache is cleared in colorsChanged after palette or appearance updates.
 private var cgColorCache: [TTColor: CGColor] = [:]
 
 @inline(__always)
@@ -236,9 +222,6 @@ extension TerminalView {
     typealias CellDimension = CGSize
 
     var effectiveNativeForegroundColor: TTColor {
-#if os(macOS)
-        terminal.reverseColors ? nativeBackgroundColor : nativeForegroundColor
-#else
         guard terminal.reverseColors else { return nativeForegroundColor }
         if nativeBackgroundColor.cgColor.alpha > 0 {
             return nativeBackgroundColor
@@ -247,7 +230,6 @@ extension TerminalView {
             return TTColor(cgColor: savedBackground)
         }
         return nativeBackgroundColor
-#endif
     }
 
     var effectiveNativeBackgroundColor: TTColor {
@@ -264,15 +246,6 @@ extension TerminalView {
             : (caretTextColor ?? effectiveNativeForegroundColor)
     }
 
-#if os(macOS)
-    /// Controls whether font smoothing (sub-pixel rendering) is enabled during glyph drawing.
-    /// Set to `false` to get thinner strokes on Retina displays, matching iTerm2's "Thin strokes" setting.
-    /// Defaults to `true` (standard macOS font smoothing).
-    @objc open var fontSmoothing: Bool {
-        get { _fontSmoothing }
-        set { _fontSmoothing = newValue }
-    }
-#endif
 
     /// Multiplier for vertical line spacing. 1.0 = default (ascent + descent + leading).
     /// Set to 1.1 for 110% vertical spacing (matches iTerm2's vertical spacing setting).
@@ -287,9 +260,7 @@ extension TerminalView {
 
     func resetCaches ()
     {
-#if os(iOS) || os(visionOS)
         invalidateTerminalRows()
-#endif
         self.attributes = [:]
         self.urlAttributes = [:]
         self.colors = Array(repeating: nil, count: 256)
@@ -308,21 +279,13 @@ extension TerminalView {
             // so zooming the font in and back out would drift the column count.
             let newCols = Int(getEffectiveWidth(size: frame.size) / cellDimension.width)
             let newRows = Int(frame.height / cellDimension.height)
-            #if os(iOS)
             // A font change is a layout change, not a terminal soft reset.
             // Preserve bracketed paste and application cursor modes in TUIs.
             if newCols > 0, newRows > 0 { processSizeChange(newSize: frame.size) }
-            #else
-            resize(cols: newCols, rows: newRows)
-            #endif
         }
         updateCaretView()
 
-        #if os(macOS)
-        needsDisplay = true
-        #else
         setNeedsDisplay(frame)
-        #endif
     }
 
     func updateCaretView ()
@@ -376,11 +339,7 @@ extension TerminalView {
 
         search = SearchService (terminal: terminal)
 
-        #if os(macOS)
-        needsDisplay = true
-        #else
         setNeedsDisplay(frame)
-        #endif
     }
 
     /// Returns the underlying terminal emulator that the `TerminalView` is a view for
@@ -403,8 +362,6 @@ extension TerminalView {
             selection.active = false
             terminal.resize (cols: newCols, rows: newRows)
 
-            // These used to be outside
-            accessibility.invalidate ()
             search.invalidate ()
 
             terminalDelegate?.sizeChanged (source: self, newCols: newCols, newRows: newRows)
@@ -422,24 +379,8 @@ extension TerminalView {
         let lineDescent = CTFontGetDescent (fontSet.normal)
         let lineLeading = CTFontGetLeading (fontSet.normal)
         let cellHeight = ceil((lineAscent + lineDescent + lineLeading) * _lineSpacing)
-        #if os(macOS)
-        // The following is a more robust way of getting the largest ascii character width, but comes with a performance hit.
-        // See: https://github.com/migueldeicaza/SwiftTerm/issues/286
-        // var sizes = UnsafeMutablePointer<NSSize>.allocate(capacity: 95)
-        // let ctFont = (font as CTFont)
-        // var glyphs = (32..<127).map { CTFontGetGlyphWithName(ctFont, String(Unicode.Scalar($0)) as CFString) }
-        // withUnsafePointer(to: glyphs[0]) { glyphsPtr in
-        //     fontSet.normal.getAdvancements(NSSizeArray(sizes), forCGGlyphs: glyphsPtr, count: 95)
-        // }
-        // let cellWidth = (0..<95).reduce(into: 0) { partialResult, idx in
-        //     partialResult = max(partialResult, sizes[idx].width)
-        // }
-        let glyph = fontSet.normal.glyph(withName: "W")
-        let cellWidth = fontSet.normal.advancement(forGlyph: glyph).width
-        #else
         let fontAttributes = [NSAttributedString.Key.font: fontSet.normal]
         let cellWidth = "W".size(withAttributes: fontAttributes).width
-        #endif
         // Snap to pixel grid to avoid sub-pixel seams between adjacent cells
         let scale = backingScaleFactor()
         let snappedWidth = (cellWidth * scale).rounded() / scale
@@ -574,18 +515,11 @@ extension TerminalView {
     // Clears the cached state for colors and triggers a full display
     func colorsChanged ()
     {
-#if os(iOS) || os(visionOS)
         invalidateTerminalRows()
-#endif
         urlAttributes = [:]
         attributes = [:]
         clearCGColorCache()
 
-#if os(macOS)
-        if !isUsingMetalRenderer {
-            layer?.backgroundColor = effectiveNativeBackgroundColor.cgColor
-        }
-#else
         if terminal.reverseColors {
             let opacity = layer.backgroundColor?.alpha ?? 1
             if let savedBackground = reverseColorsSavedLayerBackground {
@@ -598,7 +532,6 @@ extension TerminalView {
             layer.backgroundColor = savedBackground
             reverseColorsSavedLayerBackground = nil
         }
-#endif
 
         terminal.updateFullScreen ()
         queuePendingDisplay()
@@ -606,30 +539,6 @@ extension TerminalView {
 
     func setupTextBlinking() {
         guard textBlinkObservers.isEmpty else { return }
-#if os(macOS)
-        textBlinkApplicationActive = NSApplication.shared.isActive
-        let appCenter = NotificationCenter.default
-        let becameActive = appCenter.addObserver(forName: NSApplication.didBecomeActiveNotification,
-                                                  object: nil, queue: .main) { [weak self] _ in
-            self?.textBlinkApplicationActive = true
-            self?.updateTextBlinkLifecycle()
-        }
-        let resignedActive = appCenter.addObserver(forName: NSApplication.willResignActiveNotification,
-                                                    object: nil, queue: .main) { [weak self] _ in
-            self?.textBlinkApplicationActive = false
-            self?.updateTextBlinkLifecycle()
-        }
-        textBlinkObservers.append((appCenter, becameActive))
-        textBlinkObservers.append((appCenter, resignedActive))
-
-        let workspaceCenter = NSWorkspace.shared.notificationCenter
-        let accessibilityChanged = workspaceCenter.addObserver(
-            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
-            object: nil, queue: .main) { [weak self] _ in
-                self?.updateTextBlinkLifecycle()
-            }
-        textBlinkObservers.append((workspaceCenter, accessibilityChanged))
-#else
         textBlinkApplicationActive = UIApplication.shared.applicationState == .active
         let center = NotificationCenter.default
         let becameActive = center.addObserver(forName: UIApplication.didBecomeActiveNotification,
@@ -650,7 +559,6 @@ extension TerminalView {
         textBlinkObservers.append((center, becameActive))
         textBlinkObservers.append((center, resignedActive))
         textBlinkObservers.append((center, motionChanged))
-#endif
         updateTextBlinkLifecycle()
     }
 
@@ -665,11 +573,7 @@ extension TerminalView {
     }
 
     private var textBlinkMotionReduced: Bool {
-#if os(macOS)
-        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-#else
         UIAccessibility.isReduceMotionEnabled
-#endif
     }
 
     func visibleBlinkRows() -> [Int] {
@@ -805,9 +709,6 @@ extension TerminalView {
                 caretView.caretTextColor = caretView.defaultCaretTextColor
             }
         }
-#if canImport(MetalKit) && os(macOS)
-        queueMetalDisplay()
-#endif
     }
 
     func getAttributedValue (_ attribute: Attribute, usingFg: TTColor, andBg: TTColor) -> [NSAttributedString.Key:Any]?
@@ -1775,7 +1676,6 @@ extension TerminalView {
             cellDimension.height * CGFloat (forRow-bufferOffset+1)
         }
         // draw lines
-        #if os(iOS) || os(visionOS)
         // On iOS, use contentOffset.y to determine the first visible row rather than
         // dirtyRect.minY. UIKit coalesces dirty rects across scroll and data updates and
         // can deliver a rect with minY=0 even when the scroll position (contentOffset.y)
@@ -1785,13 +1685,6 @@ extension TerminalView {
         let cellHeight = cellDimension.height
         let firstRow = onlyRow ?? Int(contentOffset.y / cellHeight)
         let lastRow = onlyRow ?? (firstRow + Int(ceil(bounds.height / cellHeight)))
-        #else
-        // On Mac, we are drawing the terminal buffer
-        let cellHeight = cellDimension.height
-        let boundsMaxY = bounds.maxY
-        let firstRow = displayBuffer.yDisp+Int ((boundsMaxY-dirtyRect.maxY)/cellHeight)
-        let lastRow = displayBuffer.yDisp+Int((boundsMaxY-dirtyRect.minY)/cellHeight)
-        #endif
 
         let isAltBuffer = terminal.isCurrentBufferAlternate
         var virtualPlacementsByImageId: [UInt32: [KittyPlacementRecord]] = [:]
@@ -1802,15 +1695,6 @@ extension TerminalView {
         }
         var placeholderImageCache: [UInt32: TTImage] = [:]
 
-        #if os(macOS)
-        // Clear the invalidated region before painting. We fill only cells that carry
-        // an explicit background; default-background cells rely on transparent backing-
-        // store pixels showing the layer's background color. AppKit clears the backing
-        // store only on a full-view redraw, so a partial repaint (a restricted DECSTBM
-        // scroll region, line insert/delete) otherwise keeps stale glyphs/backgrounds.
-        // Clear to transparent — not fill — so a translucent background is preserved.
-        context.clear(dirtyRect)
-        #endif
 
         for row in firstRow...lastRow {
             if row < 0 {
@@ -1858,20 +1742,6 @@ extension TerminalView {
                 context.saveGState()
                 context.scaleBy (x: 2, y: 1)
             }
-            #if false
-            // This optimization is useful, but only if we can get proper exposed regions
-            // and while it works most of the time with the BigSur change, there is still
-            // a case where we just get full exposes despite requesting only a line
-            // repro: fill 300 lines, then clear screen then repeatedly output commands
-            // that produce 3-5 lines of text: while we send AppKit the right boundary,
-            // AppKit still send everything.
-            let lineRect = CGRect (origin: lineOrigin, size: CGSize (width: dirtyRect.width, height: cellDimension.height))
-
-            if !lineRect.intersects(dirtyRect) {
-                //print ("Skipping row \(row) because it does nto intersect")
-                continue
-            }
-            #endif
             let line = displayBuffer.lines [row]
             let lineInfo = buildAttributedString(row: row, line: line, cols: displayBuffer.cols)
             let rowBase = lineOrigin.y + cellDimension.height
@@ -2033,10 +1903,6 @@ extension TerminalView {
 
             context.setShouldAntialias(true)
             context.setAllowsAntialiasing(true)
-            #if os(macOS)
-            context.setShouldSmoothFonts(fontSmoothing)
-            context.setAllowsFontSmoothing(fontSmoothing)
-            #endif
 
             // Glyph drawing loop — reuses cached CTLines
             for prepared in preparedSegments {
@@ -2228,28 +2094,7 @@ extension TerminalView {
             }
         }
 
-#if os(macOS)
-        // Fills gaps at the end with the default terminal background
-        let box = CGRect (x: 0, y: 0, width: bounds.width, height: bounds.height.truncatingRemainder(dividingBy: cellHeight))
-        if dirtyRect.intersects(box) {
-            effectiveNativeBackgroundColor.setFill()
-            context.fill ([box])
-        }
-#elseif false
-        // Currently the caller on iOS is clearing the entire dirty region due to the ordering of
-        // font change sizes, but once we fix that, we should remove the clearing of the dirty
-        // region in the calling code, and enable this code instead.
-        let lineOffset = calcLineOffset(forRow: lastRow)
-        let lineOrigin = CGPoint(x: 0, y: frame.height - lineOffset)
 
-        let inter = dirtyRect.intersection(CGRect (x: 0, y: lineOrigin.y, width: bounds.width, height: cellHeight))
-        if !inter.isEmpty {
-            effectiveNativeBackgroundColor.setFill()
-            context.fill ([inter])
-        }
-#endif
-
-#if os(iOS) || os(visionOS)
         if selection.active {
             let start, end: Position
 
@@ -2295,7 +2140,6 @@ extension TerminalView {
             drawSelectionHandle (drawStart: true, row: start.row)
             drawSelectionHandle (drawStart: false, row: end.row)
         }
-#endif
     }
 
     /// Update visible area
@@ -2336,101 +2180,6 @@ extension TerminalView {
 
         terminal.clearUpdateRange ()
 
-        #if os(macOS)
-        let displayBuffer = terminal.displayBuffer
-        var redrawStart = rowStart
-        var redrawEnd = rowEnd
-        var absoluteDependencyRange: ClosedRange<Int>?
-        if !displayBuffer.lines.isEmpty,
-           rowStart >= 0, rowEnd >= rowStart, rowEnd < terminal.rows {
-            let maxRow = displayBuffer.lines.count - 1
-            let absoluteStart = max(0, min(displayBuffer.yDisp + rowStart, maxRow))
-            let absoluteEnd = max(absoluteStart,
-                                  min(displayBuffer.yDisp + rowEnd, maxRow))
-            let dependencies = TerminalBidi.renderingDependencyRange(
-                rows: absoluteStart...absoluteEnd,
-                buffer: displayBuffer,
-                maximumRows: terminal.options.maximumBidiParagraphRows)
-            absoluteDependencyRange = dependencies
-            redrawStart = max(0, dependencies.lowerBound - displayBuffer.yDisp)
-            redrawEnd = min(terminal.rows - 1,
-                            dependencies.upperBound - displayBuffer.yDisp)
-        }
-        let baseLine = frame.height
-        var region: CGRect
-        // `rowStart`/`rowEnd` come from the terminal's update range, which is recorded
-        // in `buffer.y` space (relative to `yBase`, the live screen). The rect below
-        // maps them to the screen as if row `y` were screen row `y`, but
-        // drawTerminalContents maps screen rects back to buffer rows via `yDisp`.
-        // Those two agree only while the viewport is pinned to the bottom. Once the
-        // user scrolls back by `k` rows, the cells that changed are drawn at screen
-        // row `y + k` while the invalidation still covers screen row `y`, so the rows
-        // that actually changed are never repainted and keep stale pixels until
-        // something forces a full redraw. Invalidate everything in that case; the
-        // draw still only repaints rows intersecting the dirty rect and reads each
-        // from its correct `yDisp`-relative buffer line.
-        if displayBuffer.yDisp != displayBuffer.yBase {
-            region = CGRect (x: 0, y: 0, width: frame.width, height: frame.height)
-        } else {
-            region = CGRect (x: 0,
-                             y: baseLine - (cellDimension.height + CGFloat(redrawEnd) * cellDimension.height),
-                             width: frame.width,
-                             height: CGFloat(redrawEnd-redrawStart + 1) * cellDimension.height)
-
-            // If we are the last line, we should also queue a refresh for the "remaining" bits at the
-            // end which can be redrawn by large unicode
-            if redrawEnd == terminal.rows - 1 {
-                let oh = region.height
-                let oy = region.origin.y
-                region = CGRect (x: 0, y: 0, width: frame.width, height: oh + oy)
-            } else {
-                // Region ends mid-screen (a restricted DECSTBM region): extend the
-                // invalidation down by one cell so the sub-cell remainder just below the
-                // band's bottom row (descenders / tall unicode) is cleared too. Previously
-                // only rowEnd == rows-1 got this, leaving a one-row ghost below the region.
-                let extra = cellDimension.height
-                let newY = max (0, region.origin.y - extra)
-                region = CGRect (x: 0, y: newY, width: frame.width, height: region.maxY - newY)
-            }
-        }
-#if canImport(MetalKit)
-        if metalView != nil {
-            let buffer = displayBuffer
-            if buffer.lines.count == 0 {
-                metalDirtyRange = nil
-            } else if let absoluteDependencyRange {
-                metalDirtyRange = absoluteDependencyRange
-            } else {
-                let maxRow = buffer.lines.count - 1
-                let visibleStart = buffer.yDisp
-                let visibleEnd = min(maxRow, buffer.yDisp + buffer.rows - 1)
-                if rowStart >= 0 && rowEnd >= rowStart && rowEnd < terminal.rows {
-                    let absStart = buffer.yDisp + rowStart
-                    let absEnd = buffer.yDisp + rowEnd
-                    let clampedStart = max(0, min(absStart, maxRow))
-                    let clampedEnd = max(0, min(absEnd, maxRow))
-                    if clampedStart <= clampedEnd {
-                        metalDirtyRange = clampedStart...clampedEnd
-                    } else if visibleStart <= visibleEnd {
-                        metalDirtyRange = visibleStart...visibleEnd
-                    } else {
-                        metalDirtyRange = nil
-                    }
-                } else if visibleStart <= visibleEnd {
-                    metalDirtyRange = visibleStart...visibleEnd
-                } else {
-                    metalDirtyRange = nil
-                }
-            }
-            lastRenderedCursor = (x: buffer.x, y: buffer.yBase + buffer.y, hidden: terminal.cursorHidden)
-            requestMetalDisplay()
-        } else {
-            setNeedsDisplay(region)
-        }
-#else
-        setNeedsDisplay(region)
-#endif
-        #else
         #if canImport(MetalKit)
         if metalView != nil {
             metalDirtyRange = metalVisibleRange()
@@ -2443,19 +2192,11 @@ extension TerminalView {
         #else
         requestDisplay()
         #endif
-        #endif
 
         updateDebugDisplay ()
 
         if (notifyAccessibility) {
-            accessibility.invalidate ()
-            #if os(iOS)
             UIAccessibility.post(notification: .layoutChanged, argument: nil)
-            #endif
-            #if os(macOS)
-            NSAccessibility.post (element: self, notification: .valueChanged)
-            NSAccessibility.post (element: self, notification: .selectedTextChanged)
-            #endif
         }
     }
 
@@ -2476,13 +2217,8 @@ extension TerminalView {
             caretView.removeFromSuperview()
         }
         let doublePosition = buffer.lines [vy].renderMode == .single ? 1.0 : 2.0
-        #if os(iOS) || os(visionOS)
         let offset = (cellDimension.height * (CGFloat(buffer.y+(buffer.yBase))))
         let lineOrigin = CGPoint(x: 0, y: offset)
-        #else
-        let offset = (cellDimension.height * (CGFloat(buffer.y-(buffer.yDisp-buffer.yBase)+1)))
-        let lineOrigin = CGPoint(x: 0, y: frame.height - offset)
-        #endif
         let charUnderCursor = buffer.lines [vy][buffer.x]
         // Span the caret across the full character so a block cursor covers a
         // full-width (CJK) glyph instead of only its left half.
@@ -2517,11 +2253,7 @@ extension TerminalView {
     {
         guard !terminal.synchronizedOutputActive, !pendingDisplay else { return }
         pendingDisplay = true
-#if os(iOS) || os(visionOS)
         startDisplayUpdates()
-#else
-        DispatchQueue.main.asyncAfter(deadline: .now() + .nanoseconds(16_670_000), execute: updateDisplay)
-#endif
     }
 
 #if canImport(MetalKit)
@@ -2665,9 +2397,7 @@ extension TerminalView {
         let displayBuffer = terminal.displayBuffer
         let maxScrollback = max(0, displayBuffer.lines.count - displayBuffer.rows)
         let targetRow = max(0, min(row, maxScrollback))
-#if os(iOS) || os(visionOS)
         resetManualScrollOffsetWithinRow()
-#endif
         updateUserScrollingState(for: targetRow, in: displayBuffer)
 
         if targetRow != displayBuffer.yDisp {
@@ -2683,13 +2413,11 @@ extension TerminalView {
             updateScroller()
             setNeedsDisplay(frame)
         } else {
-#if os(iOS) || os(visionOS)
             // The row did not change, but we just cleared any sub-row manual
             // scroll offset above; resync contentOffset so a later output-driven
             // updateScroller does not snap the view up by that stale fractional
             // amount.
             updateScroller()
-#endif
         }
     }
 
@@ -2733,30 +2461,18 @@ extension TerminalView {
         search.invalidate()
         // While a touch selection is active, a remote status update (even a
         // cursor blink) must not dismiss it. Search still invalidates on input.
-#if os(iOS) || os(visionOS)
         let preserveSelection = panSelectionGesture != nil
-#else
-        let preserveSelection = false
-#endif
         if allowMouseReporting && !preserveSelection {
             selection.active = false
         }
-#if os(iOS) || os(visionOS)
         feedDepth += 1
-#else
-        startDisplayUpdates()
-#endif
     }
 
     func feedFinish ()
     {
-#if os(iOS) || os(visionOS)
         feedDepth -= 1
         guard feedDepth == 0 else { return }
         if scrollerNeedsSync { syncScroller() }
-#else
-        suspendDisplayUpdates ()
-#endif
         if shouldDisplayImmediatelyAfterUserInput() {
             displayImmediately()
             return
@@ -2875,9 +2591,7 @@ extension TerminalView {
      */
     public func send(data: ArraySlice<UInt8>)
     {
-        #if os(iOS) || os(visionOS)
         stopMouseMomentum()
-        #endif
         #if DEBUG
         // Catch a host that violates the same-thread contract. Uses
         // `Thread.isMainThread` rather than `dispatchPrecondition(.onQueue:)`,
@@ -2886,13 +2600,11 @@ extension TerminalView {
         #endif
         recordUserInput()
         ensureCaretIsVisible ()
-        #if os(iOS) || os(visionOS)
         if TerminalView.textInputDebugEnabled {
             let previewBytes = data.prefix(32).map { String(format: "%02X", $0) }.joined(separator: " ")
             print("UITextInput[\(TerminalView.textInputLogCounter + 1)]: send bytes=\(data.count) [\(previewBytes)]")
             TerminalView.textInputLogCounter += 1
         }
-        #endif
         terminal.registerUserInput(data)
         terminalDelegate?.send(source: self, data: data)
     }
@@ -2902,12 +2614,10 @@ extension TerminalView {
      * - Parameter txt: the string to send to the client
      */
     public func send (txt: String) {
-        #if os(iOS) || os(visionOS)
         if TerminalView.textInputDebugEnabled {
             print("UITextInput[\(TerminalView.textInputLogCounter + 1)]: send txt=\(txt.debugDescription)")
             TerminalView.textInputLogCounter += 1
         }
-        #endif
         let array = [UInt8] (txt.utf8)
         send (data: array[...])
     }
@@ -3206,13 +2916,9 @@ extension TerminalView {
             useKittyLimits: useKittyLimits) else {
             return nil
         }
-        #if os(iOS) || os(visionOS)
         let imageScale = CGFloat(decoded.cgImage.width) / decoded.pointSize.width
         let validScale = (imageScale.isFinite && imageScale > 0) ? imageScale : 1.0
         return UIImage(cgImage: decoded.cgImage, scale: validScale, orientation: .up)
-        #else
-        return NSImage(cgImage: decoded.cgImage, size: decoded.pointSize)
-        #endif
     }
 
     public func createImage (source: Terminal, data: Data, width widthRequest: ImageSizeRequest, height heightRequest: ImageSizeRequest, preserveAspectRatio: Bool)
@@ -3277,14 +2983,6 @@ extension TerminalView {
         }
 
         func pixelSizeForImage (_ image: TTImage) -> CGSize? {
-            #if os(macOS)
-            for rep in image.representations {
-                if rep.pixelsWide > 0 && rep.pixelsHigh > 0 {
-                    return CGSize(width: rep.pixelsWide, height: rep.pixelsHigh)
-                }
-            }
-            return nil
-            #else
             if let cgImage = image.cgImage {
                 return CGSize(width: cgImage.width, height: cgImage.height)
             }
@@ -3293,7 +2991,6 @@ extension TerminalView {
                 return CGSize(width: image.size.width * scale, height: image.size.height * scale)
             }
             return nil
-            #endif
         }
 
         let pixelSize = placementContext == nil ? nil : pixelSizeForImage(img)
@@ -3383,11 +3080,7 @@ extension TerminalView {
         let stripePixelHeight = max(1, Int(cellDimension.height.rounded(.up)))
 
         if placementContext != nil {
-            #if os(macOS)
-            let backingScale = max(displayScale, NSScreen.main?.backingScaleFactor ?? 1.0)
-            #else
             let backingScale = max(displayScale, traitCollection.displayScale > 0 ? traitCollection.displayScale : 1.0)
-            #endif
             let backingWidthDouble = (stripeSize.width * backingScale).rounded(.up)
             let backingHeightDouble = (cellDimension.height * backingScale).rounded(.up)
             guard backingWidthDouble.isFinite, backingHeightDouble.isFinite,
@@ -3453,23 +3146,14 @@ extension TerminalView {
         }
 
         var didScroll = false
-        #if os(iOS) || os(visionOS)
         var srcY: CGFloat = 0
-        #else
-        var srcY: CGFloat = img.size.height
-        #endif
 
         for _ in 0..<rows {
             autoreleasepool {
-                #if os(macOS)
-                srcY -= cellDimension.height * heightRatio
-                #endif
                 guard let stripe = drawImageInStripe (image: img, srcY: srcY, width: width, srcHeight: cellDimension.height * heightRatio, dstHeight: cellDimension.height, size: stripeSize) else {
                     return
                 }
-                #if os(iOS) || os(visionOS)
                 srcY += cellDimension.height * heightRatio
-                #endif
 
                 let attachedImage = AppleImage (image: stripe, width: stripePixelWidth, height: stripePixelHeight, onCol: terminal.buffer.x)
                 if let context = placementContext {
@@ -3559,6 +3243,4 @@ extension TerminalView {
         t.feed(text: "م اَلْفِرَاق\n\rbbفِaa\n\r123456\n\r🖐🏾 or 👩‍👩‍👦‍👦")
     }
 }
-#endif
-
 #endif

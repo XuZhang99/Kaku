@@ -1,4 +1,3 @@
-#if os(macOS) || os(iOS) || os(visionOS)
 import CoreGraphics
 import Foundation
 import Metal
@@ -80,7 +79,7 @@ final class GlyphAtlas {
 
     /// The largest 2D texture dimension the device supports.
     static func maxTextureDimension(of device: MTLDevice) -> Int {
-        // Apple3 (A9)+ and all modern Macs support 16384; older families 8192.
+        // Use the reported GPU family, including when drawing in the simulator.
         if device.supportsFamily(.apple3) || device.supportsFamily(.mac2) {
             return 16384
         }
@@ -95,11 +94,7 @@ final class GlyphAtlas {
         if let raw = ProcessInfo.processInfo.environment["SWIFTTERM_ATLAS_MAX"], let value = Int(raw) {
             return min(max(256, value), maxTextureDimension(of: device))
         }
-        #if os(iOS)
         let cap = format == .grayscale ? 4096 : 2048
-        #else
-        let cap = format == .grayscale ? 8192 : 4096
-        #endif
         return min(cap, maxTextureDimension(of: device))
     }
 
@@ -337,4 +332,3 @@ final class GlyphAtlas {
         return device.makeTexture(descriptor: descriptor)
     }
 }
-#endif

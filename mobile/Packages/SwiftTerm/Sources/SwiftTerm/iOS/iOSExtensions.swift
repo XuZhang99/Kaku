@@ -4,7 +4,6 @@
 //
 //  Created by Miguel de Icaza on 6/29/21.
 //
-#if os(iOS) || os(visionOS)
 import Foundation
 import UIKit
 
@@ -82,4 +81,3 @@ extension NSAttributedString {
         return ret
     }
 }
-#endif

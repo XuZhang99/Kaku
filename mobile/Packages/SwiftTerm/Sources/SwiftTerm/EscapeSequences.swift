@@ -78,9 +78,9 @@ public struct EscapeSequences {
     public static let cmdRet: [UInt8] = [ 13 ]
     /// Sent when the user pressed the escape key
     public static let cmdEsc: [UInt8] = [ 0x1b ]
-    /// Sent when the user pressed the backspace key (Delete on the Mac keyboard)
+    /// Sent when the user presses Backspace.
     public static let cmdDel: [UInt8] = [ 0x7f ]
-    /// Send when the user pressed the delete key (Delete pointing to the right on Mac keyboards)
+    /// Sent when the user presses Forward Delete.
     public static let cmdDelKey: [UInt8] = [ 0x1b, 0x5b, 0x33, 0x7e ]
     /// Send in application cursor mode when the user presses the up arrow key
     public static let moveUpApp: [UInt8] = [ 0x1b, 0x4f, 0x41 ]

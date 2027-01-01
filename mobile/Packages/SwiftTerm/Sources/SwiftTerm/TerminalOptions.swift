@@ -67,9 +67,8 @@ public enum RegionalIndicatorWidth: Sendable {
     /// Width 2: matches kitty, Ghostty, iTerm2, and the Python wcwidth >= 0.5.2 library.
     /// This is the default and preserves SwiftTerm's existing behavior.
     case wide
-    /// Width 1: matches system wcwidth() on macOS/Linux, Alacritty, WezTerm, Windows Terminal,
-    /// and the Unicode East Asian Width property (Neutral). Use this when running inside tmux
-    /// or other multiplexers that use wcwidth() for cursor positioning.
+    /// Use one cell for multiplexers such as tmux that position the cursor
+    /// using wcwidth() for unpaired regional indicators.
     case narrow
 }
 
@@ -122,8 +121,7 @@ public struct KittyGraphicsConfiguration: Sendable, Equatable {
     /// Maximum grid columns or rows that SwiftTerm accepts for one Kitty
     /// placement (`c=` or `r=`).
     ///
-    /// The default is `4_096` cells. Desktop hosts can raise this limit for
-    /// larger placement spans. A value of zero rejects all placements.
+    /// The default is `4_096` cells. A value of zero rejects all placements.
     public var maximumPlacementCells: Int {
         get { storage?.maximumPlacementCells ?? Self.defaultMaximumPlacementCells }
         set { updateStorage(maximumPlacementCells: max(0, newValue)) }
@@ -132,9 +130,7 @@ public struct KittyGraphicsConfiguration: Sendable, Equatable {
     /// allocates for one non-virtual Kitty placement.
     ///
     /// The default is `16_777_216` pixels (`4096 × 4096`, `64 MiB` at 4 bytes
-    /// per pixel). Desktop hosts with larger memory budgets can raise this
-    /// limit to place larger images. A value of zero rejects all non-virtual
-    /// placements.
+    /// per pixel). A value of zero rejects all non-virtual placements.
     public var maximumPlacementStripePixels: Int {
         get { storage?.maximumPlacementStripePixels ?? Self.defaultMaximumPlacementStripePixels }
         set { updateStorage(maximumPlacementStripePixels: max(0, newValue)) }
@@ -265,8 +261,7 @@ public struct KittyGraphicsConfiguration: Sendable, Equatable {
 /// `File=inline=1` and Sixel display bounds).
 ///
 /// The defaults protect embedded terminals from pixel-bomb and stripe-allocation
-/// denial of service. Desktop apps can raise these limits to match their memory
-/// budget.
+/// denial of service.
 public struct InlineImageConfiguration: Sendable, Equatable {
     /// Maximum source image width or height in pixels before decoding.
     /// A value of zero disables OSC 1337 inline image decoding.

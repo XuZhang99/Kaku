@@ -53,7 +53,6 @@
 //    sequence can be detected in the terminal and handled as desired.
 //
 
-#if os(iOS) || os(visionOS)
 import Foundation
 import UIKit
 import CoreText
@@ -512,5 +511,3 @@ extension TerminalView: UITextInput {
         lastFloatingCursorLocation = nil
     }
 }
-
-#endif

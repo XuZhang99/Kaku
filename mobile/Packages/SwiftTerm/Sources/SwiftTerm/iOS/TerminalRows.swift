@@ -1,4 +1,3 @@
-#if os(iOS) || os(visionOS)
 import UIKit
 
 /// Reuse the pixels of rows that merely moved. UIScrollView can then move
@@ -145,4 +144,3 @@ final class TerminalRows {
         return true
     }
 }
-#endif

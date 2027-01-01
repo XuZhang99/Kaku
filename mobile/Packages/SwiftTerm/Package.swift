@@ -5,5 +5,5 @@ import PackageDescription
 let package = Package(
     name: "SwiftTerm", platforms: [.iOS(.v17)],
     products: [.library(name: "SwiftTerm", targets: ["SwiftTerm"])],
-    targets: [.target(name: "SwiftTerm", exclude: ["Mac/README.md", "Apple/Metal/Shaders.metal", "Documentation.docc"])]
+    targets: [.target(name: "SwiftTerm", exclude: ["Apple/Metal/Shaders.metal"])]
 )
