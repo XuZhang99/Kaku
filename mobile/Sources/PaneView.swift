@@ -67,7 +67,7 @@ struct PaneView: View {
                     .onDrop(of: [.fileURL, .image, .data], isTargeted: nil) { providers in
                         guard let tab, tab.phase == .connected, app.sheet == nil, let provider = providers.first else { return false }
                         app.select(tab)
-                        app.show(.upload(UploadContext(tab: tab, provider: provider)))
+                        app.show(.upload(UploadContext(tab: tab, incoming: FileImport(provider))))
                         return true
                     }
                     .position(x: pane.rect.midX, y: pane.rect.midY)

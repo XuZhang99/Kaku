@@ -6,7 +6,7 @@ struct UploadContext: Identifiable {
     var id = UUID()
     let tab: RemoteTab
     var folder: String?
-    var provider: NSItemProvider?
+    var incoming: FileImport?
 }
 
 struct UploadPanel: View {
@@ -93,7 +93,7 @@ struct UploadPanel: View {
             .toolbar { Button("Done") { dismiss() }.disabled(locked) }
             .task {
                 path = context.folder ?? app.locations(tab).uploadFolder
-                if let provider = context.provider { await prepare { try await StagedFile.from(provider) } }
+                if let incoming = context.incoming { await prepare { try await incoming.receive() } }
             }
             .fileImporter(isPresented: $picking, allowedContentTypes: [.item]) { result in
                 guard case .success(let url) = result else { return }
@@ -128,7 +128,8 @@ struct UploadPanel: View {
                     issue = "Copy an image first."
                     return
                 }
-                Task { await prepare { try await StagedFile.from(source) } }
+                let image = FileImport(source)
+                Task { await prepare { try await image.receive() } }
             }
         } header: { Text("File or image") } footer: {
             Text("Up to 256 MB. Files, including any embedded metadata, are sent only after you tap Upload.")

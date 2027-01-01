@@ -48,60 +48,6 @@ final class StagedFile: @unchecked Sendable {
 
     deinit { try? FileManager.default.removeItem(at: url) }
 
-    static func from(_ provider: NSItemProvider) async throws -> StagedFile {
-        let fileType = provider.registeredTypeIdentifiers.first { id in
-            guard let type = UTType(id) else { return false }
-            return type.conforms(to: .data) && !type.conforms(to: .url) && type != .text
-        }
-        if let fileType {
-            let suggestedName = provider.suggestedName
-            do {
-                return try await withCheckedThrowingContinuation { continuation in
-                    provider.loadFileRepresentation(forTypeIdentifier: fileType) { url, error in
-                        guard let url else {
-                            continuation.resume(throwing: error ?? FileIssue("This item could not be imported."))
-                            return
-                        }
-                        var name = suggestedName ?? url.lastPathComponent
-                        if (name as NSString).pathExtension.isEmpty, let ext = UTType(fileType)?.preferredFilenameExtension {
-                            name += "." + ext
-                        }
-                        do { continuation.resume(returning: try StagedFile(importing: url, name: name)) }
-                        catch { continuation.resume(throwing: error) }
-                    }
-                }
-            } catch {
-                if !provider.canLoadObject(ofClass: UIImage.self) { throw error }
-            }
-        }
-        if provider.canLoadObject(ofClass: UIImage.self) {
-            return try await withCheckedThrowingContinuation { continuation in
-                provider.loadObject(ofClass: UIImage.self) { value, error in
-                    guard let image = value as? UIImage, let png = image.pngData() else {
-                        continuation.resume(throwing: error ?? FileIssue("Could not read this image."))
-                        return
-                    }
-                    do { continuation.resume(returning: try StagedFile(bytes: png, name: "Image-\(UUID().uuidString.prefix(8)).png")) }
-                    catch { continuation.resume(throwing: error) }
-                }
-            }
-        }
-        if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
-            return try await withCheckedThrowingContinuation { continuation in
-                provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, error in
-                    let file = (item as? URL) ?? (item as? Data).flatMap { URL(dataRepresentation: $0, relativeTo: nil) }
-                    guard let file, file.isFileURL else {
-                        continuation.resume(throwing: error ?? FileIssue("Drop a file from Files."))
-                        return
-                    }
-                    do { continuation.resume(returning: try StagedFile(importing: file)) }
-                    catch { continuation.resume(throwing: error) }
-                }
-            }
-        }
-        throw FileIssue("Choose an image or a file from Files.")
-    }
-
     static func cleanupOrphans() {
         let fm = FileManager.default
         let root = fm.temporaryDirectory
@@ -167,5 +113,75 @@ struct TransferProgress: View {
             Spacer()
             Button("Cancel", role: .cancel, action: cancel)
         }
+    }
+}
+
+// UIKit grants cross-app access only during performDrop. Start the load
+// synchronously in the drop callback. The sheet can await the result later.
+struct FileImport {
+    private let files: AsyncThrowingStream<StagedFile, Error>
+
+    init(_ provider: NSItemProvider) {
+        files = AsyncThrowingStream { continuation in
+            @Sendable func finish(_ result: Result<StagedFile, Error>) {
+                continuation.yield(with: result)
+                continuation.finish()
+            }
+            let identifier = provider.registeredTypeIdentifiers.first { id in
+                guard let type = UTType(id) else { return false }
+                return type.conforms(to: .data) && !type.conforms(to: .url) &&
+                    type != .text && type != .image && type != .data
+            }
+            let progress: Progress
+            if let identifier {
+                let suggested = provider.suggestedName
+                progress = provider.loadFileRepresentation(forTypeIdentifier: identifier) { url, error in
+                    finish(Result {
+                        guard let url else { throw error ?? FileIssue("This item could not be imported.") }
+                        var name = suggested ?? url.lastPathComponent
+                        if (name as NSString).pathExtension.isEmpty, let ext = UTType(identifier)?.preferredFilenameExtension {
+                            name += "." + ext
+                        }
+                        return try StagedFile(importing: url, name: name)
+                    })
+                }
+            } else if provider.canLoadObject(ofClass: UIImage.self) {
+                progress = provider.loadObject(ofClass: UIImage.self) { value, error in
+                    finish(Result {
+                        guard let image = value as? UIImage, let png = image.pngData() else {
+                            throw error ?? FileIssue("Could not read this image.")
+                        }
+                        return try StagedFile(bytes: png, name: "Image-\(UUID().uuidString.prefix(8)).png")
+                    })
+                }
+            } else if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+                provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, error in
+                    finish(Result {
+                        let file = (item as? URL) ?? (item as? Data).flatMap { URL(dataRepresentation: $0, relativeTo: nil) }
+                        guard let file, file.isFileURL else { throw error ?? FileIssue("Drop a file from Files.") }
+                        return try StagedFile(importing: file)
+                    })
+                }
+                return
+            } else if provider.hasItemConformingToTypeIdentifier(UTType.data.identifier) {
+                let name = provider.suggestedName
+                progress = provider.loadFileRepresentation(forTypeIdentifier: UTType.data.identifier) { url, error in
+                    finish(Result {
+                        guard let url else { throw error ?? FileIssue("This item could not be imported.") }
+                        return try StagedFile(importing: url, name: name)
+                    })
+                }
+            } else {
+                continuation.finish(throwing: FileIssue("Choose an image or a file from Files."))
+                return
+            }
+            continuation.onTermination = { if case .cancelled = $0 { progress.cancel() } }
+        }
+    }
+
+    func receive() async throws -> StagedFile {
+        var reader = files.makeAsyncIterator()
+        guard let result = try await reader.next() else { throw FileIssue("The import was cancelled.") }
+        return result
     }
 }

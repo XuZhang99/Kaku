@@ -127,9 +127,29 @@ extension Workspace {
             mark("SFTP OK")
             let project = "/home/tester/project"
             let source = project + "/Build.swift"
+            // Exercise the same grid coordinates the tap recognizer sends. The
+            // path spans a soft wrap and follows two double-width characters.
+            let grid = first.terminal.getTerminal()
+            first.terminal.feed(text: "\r\nhttps://example.org/test")
+            let web = grid.getCursorLocation()
+            settings.openLinks = false
+            guard first.terminal.handleContentTap?(web.x - 1, web.y) == false, sheet == nil else {
+                mark("Disabled links failed");return
+            }
+            settings.openLinks = true
+            guard first.terminal.handleContentTap?(web.x - 1, web.y) == true, case let .reference(link) = sheet,
+                  link.url?.host == "example.org", link.tab === first else { mark("Terminal URL failed");return }
+            sheet = nil
+            let indent = String(repeating: " ", count: max(0, grid.cols - 16))
+            first.terminal.feed(text: "\r\u{1b}[2K\(indent)错误 \(source):8:12")
+            let hit = grid.getCursorLocation()
+            guard first.terminal.handleContentTap?(hit.x - 1, hit.y) == true, case let .reference(reference) = sheet,
+                  reference.value == source, reference.tab === first, reference.line == 8, reference.column == 12
+            else { mark("Wrapped file reference failed");return }
+            first.terminal.feed(text: "\r\n$ ")
             sheet = .files(first, project)
             await shot("Files")
-            sheet = .preview(first, TerminalReference(value: source, line: 8, column: 12, tab: first))
+            sheet = .preview(first, reference)
             await shot("Preview")
             let text = Data("Update session recovery.\n".utf8)
             let stage = try StagedFile(bytes: text, name: "Release notes.txt")
@@ -139,13 +159,15 @@ extension Workspace {
                 completion(stage.url, false, nil)
                 return nil
             }
-            let dropped = try await StagedFile.from(provider)
+            let incoming = FileImport(provider)
+            await pause(150)
+            let dropped = try await incoming.receive()
             guard try Data(contentsOf: dropped.url) == text else { mark("Drop staging failed");return }
             let exported = try ExportedFile(staged: dropped.url, name: stage.name)
             guard try Data(contentsOf: exported.url) == text, exported.url.lastPathComponent == stage.name else {
                 mark("Export staging failed");return
             }
-            sheet = .upload(UploadContext(tab: first, provider: provider))
+            sheet = .upload(UploadContext(tab: first, incoming: FileImport(provider)))
             await shot("Upload")
             sheet = nil
             await pause(550)
