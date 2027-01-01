@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/ed25519"
@@ -11,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -97,6 +99,19 @@ func serveChannel(ch ssh.Channel, requests <-chan *ssh.Request, files sftp.Handl
 					return
 				}
 				fmt.Fprint(ch, "Draft received\r\n\x1b[?2004l")
+				// With forwarding enabled, a draft and slash command must
+				// still arrive verbatim. Inspect the subsequent launch as
+				// data only, and send a fixed browser request over SSH.
+				if !expect("codex/diff") {
+					return
+				}
+				launch, err := bufio.NewReader(io.LimitReader(ch, 2048)).ReadString('\r')
+				match := regexp.MustCompile(`\\033]7502;([0-9A-F-]{36});%s`).FindStringSubmatch(launch)
+				if err != nil || len(match) != 2 || !strings.HasPrefix(launch, "sh -c ") ||
+					!strings.HasSuffix(launch, " codex resume --last\r") || strings.Contains(launch, "\n") {
+					return
+				}
+				fmt.Fprintf(ch, "\x1b]7502;%s;https://example.org/issue/42?a=1&b=2\x07", match[1])
 				if !expect("DONE") {
 					return
 				}

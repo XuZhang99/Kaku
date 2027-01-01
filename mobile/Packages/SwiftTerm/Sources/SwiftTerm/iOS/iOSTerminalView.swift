@@ -847,8 +847,11 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         return result
     }
 
-    /// The host may handle a link before a tap raises the software keyboard.
-    /// Positions are viewport-relative. A mouse-reporting TUI keeps its taps.
+    /// Whether an ordinary tap can report a mouse button press to the host.
+    public var reportsMousePress: Bool { allowMouseReporting && terminal.mouseMode.sendButtonPress() }
+
+    /// Let the embedding app consume a link before raising the keyboard or
+    /// sending a mouse press. Positions are viewport-relative.
     public var handleContentTap: ((_ column: Int, _ row: Int) -> Bool)?
 
     @objc func singleTap (_ gestureRecognizer: UITapGestureRecognizer)
@@ -857,9 +860,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
             clearSelection()
             return
         }
-        if gestureRecognizer.state == .ended, gestureRecognizer.view != nil,
-           !selection.active, !(allowMouseReporting && terminal.mouseMode.sendButtonPress()),
-           let handleContentTap {
+        if gestureRecognizer.state == .ended, gestureRecognizer.view != nil, let handleContentTap {
             let cell = calculateTapHit(gesture: gestureRecognizer).grid
             if handleContentTap(cell.col, cell.row - terminal.displayBuffer.yDisp) { return }
         }
@@ -876,7 +877,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
                 return
             }
 
-            if allowMouseReporting && !shiftBypassesMouseReporting(for: gestureRecognizer) && terminal.mouseMode.sendButtonPress() {
+            if reportsMousePress && !shiftBypassesMouseReporting(for: gestureRecognizer) {
                 sharedMouseEvent(gestureRecognizer: gestureRecognizer, release: false)
 
                 if terminal.mouseMode.sendButtonRelease() {

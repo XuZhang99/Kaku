@@ -12,6 +12,10 @@ final class KakuTerminal: TerminalView, UIGestureRecognizerDelegate {
         terminalDelegate = workspace
         workspace.settings.apply(self)
         let grid = getTerminal()
+        grid.registerOscHandler(code: AgentBrowser.osc) { [weak self, weak workspace] bytes in
+            guard let self, self.processingOutput else { return }
+            workspace?.requestBrowser(source: self, bytes: bytes)
+        }
         grid.registerOscHandler(code: 7501) { [weak self, weak workspace] bytes in
             guard let self, let workspace, self !== workspace.console else { return }
             if bytes.elementsEqual([63]) {

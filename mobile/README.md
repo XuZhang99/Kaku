@@ -29,7 +29,7 @@ Use **⌘** in the header or **⇧⌘P** for a searchable list of actions and se
 - **⌘F** finds text across the terminal buffer. Use the magnifying glass for case-sensitive and regex modes. Move between matches using the up and down arrows. **⌘K** clears scrollback.
 - Swipe vertically with one finger to scroll. When Codex or another terminal app requests mouse input, Kaku sends wheel events at the starting point of the swipe. Drag horizontally to begin a mouse drag.
 - Hold a word for half a second to select it locally, even inside Codex. Keep holding and drag to extend the selection, or lift your finger and move either handle. Use **Copy**, **Share** or **Clear** in the shortcut bar. Swipe away from the handles to resume scrolling in Codex. Hold blank space for **Paste**.
-- Tap a web address to inspect it before opening. File references include line and column information when present. Apps using mouse reporting can capture taps. You can copy or share selected terminal output, or add it to a remote session's Agent draft.
+- Tap a web address or a labeled terminal hyperlink to inspect the destination. Web links open on your iPhone or iPad even when the remote app uses mouse reporting. Other clicks still reach the app. File references include line and column information when present. You can copy or share selected terminal output, or add it to a remote session's Agent draft.
 - In **Settings → Shortcut bar**, choose Shell, Vim, tmux or Agents. Customize a preset to reorder keys, add control sequences or create single-line text shortcuts. Snippets are stored locally in preferences. Avoid secrets.
 
 ## Connect and authenticate
@@ -82,6 +82,17 @@ Install and sign in to the CLI on the remote machine. In the SSH terminal, chang
 - [Claude Code](https://code.claude.com/docs/en/cli-reference) includes launch, `claude --resume`, `claude --continue`, context and usage [commands](https://code.claude.com/docs/en/commands).
 - Drafts stay in memory per session when the panel closes. Inserting clears that draft and leaves Return to you. Text is limited to 32 KB. Multiline text requires the terminal's bracketed paste mode. Otherwise join the lines explicitly or continue editing. The touch strip provides Esc, Ctrl+C, arrows, Tab, Shift+Tab, Ctrl and Return. No agent hooks, background agent actions or approval settings are installed.
 
+### Opening web links on this device
+
+With **Settings → Open links & paths** on, tap an HTTP or HTTPS address in an existing session, including Codex, Claude Code and tmux. Check the actual URL, then choose **Open on this iPhone** or **Open on this iPad**. This also works for named OSC 8 links. A long press still selects text.
+
+For a CLI that launches a browser itself, open **Agent** at a shell prompt. Enable **Forward browser requests** for this tab, choose a launch or resume command, review the inserted command and press **Return**. The switch affects new launches from the panel. Drafts, slash commands and already-running programs keep their original behavior.
+
+- The launch command creates a private temporary directory on the SSH host and removes it on normal exit. It sets `BROWSER` and adds temporary `xdg-open` and `open` commands for the CLI and its children. It requires a POSIX shell, an executable temporary directory and a controlling terminal. Programs that bypass these commands can still open a remote browser.
+- Kaku prompts for a matching request only in the active, connected tab while the terminal is in the foreground. The request itself never opens a web page. Turning off forwarding stops prompts. To restore the CLI's original environment, start it again with forwarding off.
+- The helper sends OSC 7502 through the terminal. If tmux blocks passthrough, the helper prints a tappable URL in the pane instead. The helper leaves tmux settings alone.
+- A localhost URL or login callback points to the device running the browser. For remote sign-in, use a device code if the CLI offers one, or set up a separate tunnel. Kaku does not forward ports.
+
 ## Agent activity
 
 Open **Agent activity** (⇧⌘J) from the session menu, iPad sidebar or Agent tools. Filter for requests and errors, inspect the report and jump to its session. A terminal can report idle, working, waiting, completion and failure through OSC 7501. The mobile client answers its capability probe immediately, ignores child tasks for tab state and can also show OSC 9 progress. Program messages and titles are untrusted display text. A status event never approves a prompt or runs a command.
@@ -123,6 +134,8 @@ The host script runs the Swift checks for the local console, pane layouts, agent
 The simulator harness builds a throwaway bundle, uses local Tailscale control, DERP and STUN servers, and generates a disposable encrypted SSH key. It verifies automatic Tailscale reconnection with the switch on, manual connection with it off, foregrounding after a disconnect, light and dark appearance changes, live updates across simultaneous tabs, persisted preferences after relaunch, Keychain operations, simultaneous tailnet and direct connections, shortcut bytes, Chinese multiline paste, session isolation, TCP loss, unchanged tmux pane PID on recovery and a new login through a persisted bookmark. The tmux fixture uses a dedicated socket and a fixed sleep process. Neither fixture executes commands received over SSH. The tests use an isolated tailnet.
 
 The suite checks the outline symbols and captures Settings in light and dark mode. It captures Tailscale while disconnected, at a simulated sign-in prompt and on a connected test network. It checks failed sign-in and one-time login, encrypted key references, redaction, persistence across process restarts, fresh sign-in from saved servers and removal while connected. It also exercises keyboard command dispatch with and without terminal focus, wrapped paths after wide characters, settings and search, pane geometry, workspace recovery, the OSC 7501 query before DA1, SFTP transfers and conflicts, diff retrieval and shell exit markers. The network tests include a temporary local Git repository.
+
+Browser tests use a local pseudo-terminal with stub CLIs, a fixed SSH exchange and a test-only iOS URL handler. They check forwarded requests, tap delivery with mouse tracking enabled, cancellation, URL validation and cleanup without opening external websites.
 
 ## Attribution
 

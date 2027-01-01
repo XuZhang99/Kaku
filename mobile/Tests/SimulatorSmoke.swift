@@ -269,6 +269,42 @@ extension Workspace {
             guard first.terminal.handleContentTap?(web.x - 1, web.y) == true, case let .reference(link) = sheet,
                   link.url?.host == "example.org", link.tab === first else { mark("Terminal URL failed");return }
             sheet = nil
+            guard let surface = first.terminal as? KakuTerminal else { mark("Missing terminal"); return }
+            let target = "https://example.org/reviews/482?file=Sources%2FSession.swift&view=diff#L8"
+            surface.feed(text: "\u{1b}[?1000h\u{1b}[?1006h\r\n文档 \(target)")
+            let wrapped = grid.getCursorLocation()
+            guard surface.reportsMousePress, surface.handleContentTap?(wrapped.x - 1, wrapped.y) == true,
+                  case let .reference(wrappedLink) = sheet, wrappedLink.url?.absoluteString == target
+            else { mark("Wrapped TUI URL failed"); return }
+            sheet = nil
+            surface.feed(text: "\r\n\(source):8:12")
+            let control = grid.getCursorLocation()
+            guard surface.handleContentTap?(control.x - 1, control.y) == false, sheet == nil
+            else { mark("TUI file click intercepted"); return }
+            surface.feed(text: "\u{1b}[?1000l\u{1b}[?1006l")
+            let browser = AgentBrowser()
+            let request = Data("\u{1b}]\(AgentBrowser.osc);\(browser.id);\(target)\u{7}".utf8)
+            surface.feedHost(request)
+            guard sheet == nil else { mark("Unrequested browser prompt"); return }
+            first.browser = browser
+            select(nil)
+            surface.feedHost(request)
+            guard sheet == nil, active == nil else { mark("Inactive browser prompt"); return }
+            select(first)
+            foregroundChanged(false)
+            surface.feedHost(request)
+            foregroundChanged(true)
+            guard sheet == nil else { mark("Background browser prompt"); return }
+            surface.feedHost(request.prefix(17))
+            surface.feedHost(request.dropFirst(17))
+            guard case let .reference(requested) = sheet, requested.url?.absoluteString == target,
+                  requested.tab === first else { mark("SSH browser request failed"); return }
+            await shot("Link")
+            sheet = nil
+            settings.openLinks = false
+            surface.feedHost(request)
+            guard sheet == nil, first.browser == nil else { mark("Disabled browser forwarding failed"); return }
+            settings.openLinks = true
             let indent = String(repeating: " ", count: max(0, grid.cols - 16))
             first.terminal.feed(text: "\r\u{1b}[2K\(indent)错误 \(source):8:12")
             let hit = grid.getCursorLocation()
@@ -318,8 +354,8 @@ extension Workspace {
         first.draft = "检查测试\n第二行"
         guard !insert(first.draft, into: first),
               !insert("\u{1b}[201~\n", into: first),
-              insert(AgentInput.codex.commands[1], into: first),
-              insert(AgentInput.claude.commands[2], into: first),
+              insertAgent(AgentInput.codex.commands[1], into: first),
+              insertAgent(AgentInput.claude.commands[2], into: first),
               await waitFor({ screen(first.terminal).contains("CLI shortcuts received") && first.terminal.getTerminal().bracketedPasteMode }) else { mark("CLI input failed");return }
         adjustFont(1)
         settings.spacing = 115
@@ -333,6 +369,20 @@ extension Workspace {
         guard insert(first.draft, into: first), insert("/diff", into: first),
               await waitFor({ screen(first.terminal).contains("Draft received") }) else { mark("Agent input failed");return }
         mark("Agent input OK")
+        first.browser = AgentBrowser()
+        let draft = first.draft
+        first.draft = "codex"
+        guard insertAgent(first.draft, into: first, draft: true), first.draft.isEmpty,
+              insertAgent("/diff", into: first), insertAgent("codex resume --last", into: first)
+        else { mark("Browser launch insertion failed"); return }
+        terminal.send(txt: "\r")
+        guard await waitFor({ self.sheet != nil }), case let .reference(link) = sheet, link.tab === first,
+              link.url?.absoluteString == "https://example.org/issue/42?a=1&b=2"
+        else { mark("Browser prompt over SSH failed"); return }
+        sheet = nil
+        first.draft = draft
+        first.browser = nil
+        mark("Browser forwarding over SSH OK")
         let file = URL.documentsDirectory.appendingPathComponent("disposable.key")
         let name = UUID().uuidString
         let identity: Data
@@ -432,7 +482,10 @@ extension Workspace {
         changeAppearance { $0.choose(Theme.named("Tokyo Night")) }
         await shot("Sessions")
         first.draft = "Summarize the changes and run the tests."
-        if UIDevice.current.userInterfaceIdiom == .pad { first.agent = .claude }
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            first.agent = .claude
+            first.browser = AgentBrowser()
+        }
         sheet = .agents(first)
         await shot("Agent")
         sheet = nil

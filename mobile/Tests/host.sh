@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out="$(mktemp -d "$PWD/.smoke.XXXXXX")"
 trap 'rm -rf "$out"' EXIT
-for spec in LocalShell PaneTree ProgramStatus SavedServers; do
+for spec in LocalShell PaneTree ProgramStatus BrowserLink SavedServers; do
     case "$spec" in
         PaneTree) sources=(Sources/PaneTree.swift Tests/PaneTests.swift) ;;
         *) sources=("Sources/$spec.swift" "Tests/${spec}Tests.swift") ;;

@@ -24,9 +24,57 @@ struct UITestHome: View {
     var body: some View {
         if ProcessInfo.processInfo.arguments.contains("--touch-probe") {
             TouchProbe()
+        } else if ProcessInfo.processInfo.arguments.contains("--link-probe") {
+            LinkProbe()
         } else {
             TerminalHome()
         }
+    }
+}
+
+// Exercise the real terminal, sheet and local open action without visiting
+// a website or sending a click to an actual server.
+private struct LinkProbe: View {
+    @EnvironmentObject private var app: Workspace
+    @StateObject private var recorder = TouchRecorder()
+    @State private var opened = "None"
+
+    var body: some View {
+        TerminalHome()
+            .environment(\.openURL, OpenURLAction { url in
+                opened = url.absoluteString
+                return .handled
+            })
+            .safeAreaInset(edge: .top) {
+                HStack {
+                    Button("OSC 8") { paint("\u{1b}]8;id=7;https://example.org/review?x=1&y=2\u{1b}\\Read review\u{1b}]8;;\u{1b}\\") }
+                    Button("Plain URL") { paint("http://example.org/issue/3") }
+                    Button("Request") {
+                        guard let tab = app.active, let browser = tab.browser else { return }
+                        let link = "https://example.org/signin?redirect_uri=http%3A%2F%2Flocalhost%3A1455%2Fauth"
+                        (tab.terminal as? KakuTerminal)?.feedHost(Data("\u{1b}]7502;\(browser.id);\(link)\u{7}".utf8))
+                    }
+                    Text(recorder.bytes.isEmpty ? "No click" : "Clicked")
+                    Text(opened).lineLimit(1).accessibilityIdentifier("opened")
+                }.font(.footnote)
+            }
+            .onAppear {
+                guard app.active == nil else { return }
+                let tab = app.addTab(Destination(host: "dev.example", port: 22, user: "dev", peer: nil, tmux: ""))
+                tab.phase = .connected
+                tab.terminal.getTerminal().setCursorStyle(.steadyBlock)
+                tab.terminal.terminalDelegate = recorder
+                app.select(tab)
+            }
+    }
+
+    private func paint(_ line: String) {
+        let terminal = app.terminal
+        _ = terminal.becomeFirstResponder()
+        terminal.feed(text: "\u{1b}[?1049h\u{1b}[?1000h\u{1b}[?1002h\u{1b}[?1006h\u{1b}[2J\u{1b}[H")
+        terminal.feed(text: String(repeating: line + "\r\n", count: terminal.getTerminal().rows - 1))
+        recorder.bytes = []
+        opened = "None"
     }
 }
 

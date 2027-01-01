@@ -1,5 +1,55 @@
 import XCTest
 
+@MainActor final class BrowserUITests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        app = XCUIApplication()
+        app.launchArguments = ["--link-probe"]
+        app.launch()
+        XCTAssertTrue(app.buttons["OSC 8"].waitForExistence(timeout: 10))
+        if app.buttons["sidebar.find"].exists { app.buttons["Toggle sidebar"].tap() }
+    }
+
+    func testLinksInMouseMode() {
+        for (mode, target) in [("OSC 8", "https://example.org/review?x=1&y=2"), ("Plain URL", "http://example.org/issue/3")] {
+            app.buttons[mode].tap()
+            _ = app.keyboards.firstMatch.waitForExistence(timeout: 2)
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.36))
+                .withOffset(CGVector(dx: 54, dy: 0)).tap()
+            XCTAssertTrue(app.navigationBars["Open link"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.staticTexts[target].exists)
+            let local = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Open on this i'")).firstMatch
+            XCTAssertTrue(local.isHittable)
+            local.tap()
+            XCTAssertTrue(app.staticTexts["opened"].waitForExistence(timeout: 5))
+            XCTAssertEqual(app.staticTexts["opened"].label, target)
+            XCTAssertTrue(app.staticTexts["No click"].exists)
+        }
+    }
+
+    func testForwardBrowserRequests() {
+        app.buttons["Agent"].firstMatch.tap()
+        let toggle = app.switches["Forward browser requests"].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertEqual(toggle.value as? String, "0")
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        XCTAssertEqual(toggle.value as? String, "1")
+        app.buttons["Done"].firstMatch.tap()
+        app.buttons["Request"].tap()
+        XCTAssertTrue(app.navigationBars["Open link"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'returns to localhost'")).firstMatch.exists)
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertEqual(app.staticTexts["opened"].label, "None")
+        app.buttons["Agent"].firstMatch.tap()
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertEqual(toggle.value as? String, "1")
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        XCTAssertEqual(toggle.value as? String, "0")
+    }
+}
+
 @MainActor final class TouchUITests: XCTestCase {
     private var app: XCUIApplication!
 

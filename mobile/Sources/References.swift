@@ -10,9 +10,7 @@ struct TerminalReference: Identifiable {
     var tab: RemoteTab?
 
     static func web(_ raw: String, tab: RemoteTab? = nil) -> TerminalReference? {
-        guard raw.utf8.count <= 4096, !raw.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains),
-              let url = URL(string: raw), let scheme = url.scheme?.lowercased(), ["https", "http"].contains(scheme),
-              url.host?.isEmpty == false, url.user == nil, url.password == nil else { return nil }
+        guard let url = BrowserLink.url(raw) else { return nil }
         return TerminalReference(value: raw, url: url, tab: tab)
     }
 
@@ -46,11 +44,16 @@ extension Workspace {
         guard (0..<grid.rows).contains(row), (0..<grid.cols).contains(column) else { return false }
         let tab = sessions.first(where: { $0.terminal === source })
         if let raw = grid.link(at: .screen(Position(col: column, row: row)), mode: .explicitAndImplicit),
-           let link = TerminalReference.web(raw, tab: tab) {
+           BrowserLink.hasWebScheme(raw) {
+            // A rejected web address must not become a server click or a file.
+            guard let link = TerminalReference.web(raw, tab: tab) else { return true }
             focus(source)
             show(.reference(link))
             return true
         }
+        // Codex, Claude Code and tmux need ordinary clicks, even when their
+        // controls happen to look like file paths.
+        guard !source.reportsMousePress else { return false }
         // Join soft wraps. Convert grid columns to UTF-16 only after skipping
         // the extra cell of wide characters, including CJK and emoji.
         let hit = grid.buffer.yDisp + row
@@ -75,27 +78,54 @@ extension Workspace {
         guard settings.openLinks, source === terminal, sheet == nil, let item = TerminalReference.web(link, tab: active) else { return }
         show(.reference(item))
     }
+
+    func requestBrowser(source: TerminalView, bytes: ArraySlice<UInt8>) {
+        guard settings.openLinks, foreground, sheet == nil, closing == nil, !searching, serverError == nil,
+              let tab = active, source === tab.terminal, tab.phase == .connected,
+              let url = tab.browser?.request(bytes) else { return }
+        show(.reference(TerminalReference(value: url.absoluteString, url: url, tab: tab)))
+    }
 }
 
 struct ReferencePanel: View {
     @EnvironmentObject var app: Workspace
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     let item: TerminalReference
     @State private var localPreview: String?
     @State private var copied = false
+    @State private var openFailed = false
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
+                    if let url = item.url {
+                        Button(UIDevice.current.userInterfaceIdiom == .pad ? "Open on this iPad" : "Open on this iPhone",
+                               systemImage: "safari") {
+                            openURL(url) { accepted in
+                                if accepted { dismiss() }
+                                else { openFailed = true }
+                            }
+                        }
+                        if openFailed {
+                            Text("Couldn’t open this link. Copy the address to try another browser.")
+                                .font(.footnote).foregroundStyle(app.theme.caution)
+                        }
+                        if item.tab != nil, BrowserLink.isLoopback(url) {
+                            Text("This address points to this device. A server running on the remote host needs port forwarding.")
+                                .font(.footnote).foregroundStyle(app.theme.caution)
+                        } else if item.tab != nil, BrowserLink.hasLoopbackCallback(url) {
+                            Text("This sign-in returns to localhost on this device. Use device-code sign-in or a tunnel to reach the remote CLI.")
+                                .font(.footnote).foregroundStyle(app.theme.caution)
+                        }
+                    }
                     Text(item.value).font(.body.monospaced()).textSelection(.enabled)
                     if let line = item.line {
                         LabeledContent("Line", value: String(line))
                     }
                     if let col = item.column { LabeledContent("Column", value: String(col)) }
-                    if let url = item.url {
-                        Link("Open in browser", destination: url)
-                    } else if let tab = item.tab {
+                    if item.url == nil, let tab = item.tab {
                         let remote = app.remotePath(item.value, tab: tab)
                         if remote != item.value {
                             Text("SSH path").foregroundStyle(.secondary)
@@ -110,7 +140,7 @@ struct ReferencePanel: View {
                             let folder = (remote as NSString).deletingLastPathComponent
                             app.show(.files(tab, folder.isEmpty ? "~" : folder))
                         }.disabled(tab.phase != .connected)
-                    } else {
+                    } else if item.url == nil {
                         Button("Preview local file") {
                             localPreview = (try? app.localPreview(item.value)) ?? "This file isn't available in the local workspace."
                         }
@@ -127,7 +157,9 @@ struct ReferencePanel: View {
                         }
                     }
                 } header: {
-                    Text(item.url?.host ?? item.tab?.destination.label ?? "Local workspace")
+                    Text(item.url?.host ?? item.tab?.destination.label ?? "Local workspace").textCase(nil)
+                } footer: {
+                    if item.url != nil, let tab = item.tab { Text("From \(tab.destination.label) over SSH") }
                 }.listRowBackground(app.theme.surface)
                 if let localPreview {
                     Text(localPreview).font(.footnote.monospaced()).textSelection(.enabled).listRowBackground(app.theme.surface)

@@ -66,7 +66,10 @@ final class Workspace: NSObject, ObservableObject, TerminalViewDelegate {
             guard settings != oldValue else { return }
             settings.persist()
             settings.apply(console, previous: oldValue)
-            for tab in sessions { settings.apply(tab.terminal, previous: oldValue) }
+            for tab in sessions {
+                settings.apply(tab.terminal, previous: oldValue)
+                if !settings.openLinks { tab.browser = nil }
+            }
         }
     }
     @Published var autoConnectTailscale = UserDefaults.standard.object(forKey: "tailscale.autoConnect") as? Bool ?? true {

@@ -21,6 +21,7 @@ import SwiftTerm
     var connectedAt = Date()
     var retry: Task<Void, Never>?
     var agent = AgentInput.codex
+    var browser: AgentBrowser?
     var draft = ""
     let activity = SessionActivity()
     var comparison: GitComparison?

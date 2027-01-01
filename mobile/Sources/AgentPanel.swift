@@ -24,6 +24,21 @@ struct AgentPanel: View {
                         Button("Upload", systemImage: "paperclip") { app.show(.upload(UploadContext(tab: tab))) }
                             .disabled(tab.phase != .connected)
                     }.font(.subheadline)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Toggle("Forward browser requests", systemImage: "safari", isOn: Binding(
+                            get: { tab.browser != nil },
+                            set: { tab.browser = $0 ? AgentBrowser() : nil }
+                        )).font(.subheadline).disabled(!app.settings.openLinks)
+                        Group {
+                            if !app.settings.openLinks {
+                                Text("Enable Open links & paths in Settings first.")
+                            } else if tab.browser != nil {
+                                Text("Commands below use a temporary helper on the server. Confirm each link on this device.")
+                            } else {
+                                Text("Tap links to open them here. Turn this on before launching a CLI that opens a browser itself.")
+                            }
+                        }.font(.footnote).foregroundStyle(.secondary)
+                    }
                     group("In the remote shell", tab.agent.commands, columns: 1)
                     group("Inside " + tab.agent.rawValue, tab.agent.shortcuts, columns: 2)
                     HStack {
@@ -63,10 +78,7 @@ struct AgentPanel: View {
         AgentInput.encode(tab.draft, bracketed: tab.terminal.getTerminal().bracketedPasteMode) != nil
     }
     private func insert(_ text: String, draft: Bool = false) {
-        guard app.insert(text, into: tab) else { return }
-        if draft { tab.draft = "" }
-        else if tab.agent.commands.contains(text) { tab.activity.hint = tab.agent == .codex ? "codex" : "claude-code" }
-        dismiss()
+        if app.insertAgent(text, into: tab, draft: draft) { dismiss() }
     }
     private func group(_ title: String, _ entries: [String], columns: Int) -> some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -83,5 +95,17 @@ struct AgentPanel: View {
                 }
             }.disabled(tab.phase != .connected)
         }
+    }
+}
+
+extension Workspace {
+    @discardableResult
+    func insertAgent(_ text: String, into tab: RemoteTab, draft: Bool = false) -> Bool {
+        let launch = !draft && tab.agent.commands.contains(text)
+        let prefix = launch && settings.openLinks ? tab.browser?.launchPrefix ?? "" : ""
+        guard insert(prefix + text, into: tab) else { return false }
+        if draft { tab.draft = "" }
+        else if launch { tab.activity.hint = tab.agent == .codex ? "codex" : "claude-code" }
+        return true
     }
 }
